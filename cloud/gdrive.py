@@ -1,4 +1,5 @@
-"""Google Drive of your gaming account. Uses the narrow 'drive.file' permission: the robot
+"""Google Drive of your main gaming Gmail (GOOGLE_REFRESH_TOKEN_DRIVE; the Bonk Bandits brand
+channel has no Drive of its own). Uses the narrow 'drive.file' permission: the robot
 can only see and change the folders and clips it made itself, never your other files.
 
 Folders it makes (names in config.json):
@@ -16,7 +17,7 @@ from pathlib import Path
 
 import requests
 
-from .google_auth import headers
+from .google_auth import has_token, headers, scopes as _scopes
 
 API = "https://www.googleapis.com/drive/v3"
 UPLOAD = "https://www.googleapis.com/upload/drive/v3/files"
@@ -130,9 +131,18 @@ def connected():
     return True
 
 
+SCOPE_FILE = "https://www.googleapis.com/auth/drive.file"
+SCOPE_FULL = "https://www.googleapis.com/auth/drive"
+
+
 def env_ok():
-    return all(os.environ.get(k) for k in
-               ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"))
+    return has_token("drive")
+
+
+def scope_ok():
+    """True if the Drive token can make and move its own files (drive.file, or the broader drive)."""
+    have = _scopes("drive")
+    return bool(have & {SCOPE_FILE, SCOPE_FULL}), have
 
 
 def create_doc(name, text, folder_id):

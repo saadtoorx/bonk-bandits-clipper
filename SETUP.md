@@ -29,26 +29,47 @@ Nobody else ever needs your password: each step gives the system a key you can d
    `https://developers.google.com/oauthplayground` → **Create**.
    Copy the **Client ID** and **Client secret** somewhere for 5 minutes.
 
-## 3. Give it access to Drive and YouTube (5 min)
+## 3. Give it access to Drive and YouTube (10 min, two keys)
 
+Bonk Bandits is a brand channel, and brand channels have no Drive. So you make **two** refresh tokens
+with the same Client ID and secret: one as **Bonk Bandits** for YouTube, one as your **main gaming
+Gmail** for Drive.
+
+**Run A: the YouTube key (as Bonk Bandits)**
 1. Open developers.google.com/oauthplayground.
 2. Gear icon top right → tick **Use your own OAuth credentials** → paste the Client ID and secret → close.
-3. In **Step 1**, in the box at the bottom paste these three, separated by spaces, → **Authorize APIs**:
-   `https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly`
-4. Pick the **gaming account**. If Google asks which channel or Brand Account, pick **Bonk Bandits**.
+3. In **Step 1**, in the box at the bottom paste these two, separated by a space, → **Authorize APIs**:
+   `https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly`
+4. Sign in with the gaming Gmail. When Google asks which account or channel, pick **Bonk Bandits**.
    Google warns "hasn't verified this app": it's your own app, so click **Advanced → Go to Bonk Bandits
    clipper** → tick every box → **Continue**.
-   - `drive.file`: it only sees the files it makes itself, nothing else in that Drive.
    - `youtube.upload`: it can upload videos to Bonk Bandits. It can't delete or edit your videos.
-   - `youtube.readonly`: it can read your channel's name and check each upload went through.
+   - `youtube.readonly`: it can read the channel's name and check each upload went through.
 5. **Step 2** → **Exchange authorization code for tokens** → copy the **Refresh token**.
-6. In your GitHub repo: **Settings → Secrets and variables → Actions → New repository secret**, three times:
-   - `GOOGLE_CLIENT_ID` = Client ID
-   - `GOOGLE_CLIENT_SECRET` = Client secret
-   - `GOOGLE_REFRESH_TOKEN` = Refresh token
+6. GitHub repo → **Settings → Secrets and variables → Actions → New repository secret**:
+   `GOOGLE_REFRESH_TOKEN_YOUTUBE` = that refresh token.
 
-To cut access later: myaccount.google.com → Security → Third-party connections → remove it.
-If you skip the two YouTube scopes, nothing is uploaded: you get the daily Studio list instead (step 8).
+**Run B: the Drive key (as your main gaming Gmail)**
+1. Open the Playground again in a **private/incognito window**, so Google asks for the account again.
+   Set the gear the same way (your own Client ID and secret).
+2. In **Step 1** paste only `https://www.googleapis.com/auth/drive.file` → **Authorize APIs**.
+3. Sign in with the gaming Gmail and pick the **gaming Gmail itself**, not Bonk Bandits.
+   Same "Advanced → Go to ..." → tick the box → **Continue**.
+   - `drive.file`: it only sees the files it makes itself, nothing else in that Drive.
+4. **Step 2** → **Exchange authorization code for tokens** → copy the **Refresh token**.
+5. New repository secret `GOOGLE_REFRESH_TOKEN_DRIVE` = that refresh token.
+
+**Then two more secrets** (once): `GOOGLE_CLIENT_ID` = Client ID, `GOOGLE_CLIENT_SECRET` = Client secret.
+
+So the repo has four Google secrets: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+`GOOGLE_REFRESH_TOKEN_YOUTUBE`, `GOOGLE_REFRESH_TOKEN_DRIVE`. If you already added an old single
+`GOOGLE_REFRESH_TOKEN`, it's only used when one of the two new ones is missing; you can delete it.
+**Check setup** (step 7) shows one line per key and the channel name the YouTube key posts to: it should
+say Bonk Bandits. If it names your personal channel, redo run A and pick Bonk Bandits.
+
+To cut access later: myaccount.google.com → Security → Third-party connections → remove it (do it on
+both the gaming Gmail and Bonk Bandits).
+If you skip run A, nothing is uploaded: you get the daily Studio list instead (step 8).
 
 ## 4. Let Claude pick the moments (5 min, optional but best)
 

@@ -10,19 +10,24 @@ What Google's own docs say (checked Dec 17, 2026):
 If YouTube still comes back with a video private with no publish time (for example your
 channel's own default, or the old lock), post() reports it and cloud.main falls back to the
 daily Studio list for the rest of the run, so nothing is lost.
-Needs the youtube.upload and youtube.readonly permissions in the refresh token (SETUP.md step 3)."""
+Uses GOOGLE_REFRESH_TOKEN_YOUTUBE, made as the Bonk Bandits channel with youtube.upload and
+youtube.readonly (the broader youtube permission also works). Falls back to the old single
+GOOGLE_REFRESH_TOKEN if that is all there is (SETUP.md step 3)."""
 
 import os
 from pathlib import Path
 
 import requests
 
-from .google_auth import access_token, headers
+from .google_auth import has_token, headers, scopes as _scopes
 
 UPLOAD = "https://www.googleapis.com/upload/youtube/v3/videos"
 API = "https://www.googleapis.com/youtube/v3"
 SCOPE_UPLOAD = "https://www.googleapis.com/auth/youtube.upload"
 SCOPE_READ = "https://www.googleapis.com/auth/youtube.readonly"
+SCOPE_FULL = "https://www.googleapis.com/auth/youtube"   # covers both upload and read
+UPLOAD_OK = {SCOPE_UPLOAD, SCOPE_FULL}
+READ_OK = {SCOPE_READ, SCOPE_FULL}
 
 
 class NoPermission(RuntimeError):
@@ -34,13 +39,19 @@ class Locked(RuntimeError):
 
 
 def scopes():
-    resp = requests.get("https://oauth2.googleapis.com/tokeninfo",
-                        params={"access_token": access_token()}, timeout=30)
-    return set((resp.json().get("scope") or "").split()) if resp.ok else set()
+    return _scopes("youtube")
+
+
+def can_upload(have):
+    return bool(have & UPLOAD_OK)
+
+
+def can_read(have):
+    return bool(have & READ_OK)
 
 
 def channel_name():
-    resp = requests.get(f"{API}/channels", headers=headers(), timeout=30,
+    resp = requests.get(f"{API}/channels", headers=headers(kind="youtube"), timeout=30,
                         params={"part": "snippet", "mine": "true"})
     if not resp.ok:
         return None
@@ -49,7 +60,7 @@ def channel_name():
 
 
 def status_of(video_id):
-    resp = requests.get(f"{API}/videos", headers=headers(), timeout=30,
+    resp = requests.get(f"{API}/videos", headers=headers(kind="youtube"), timeout=30,
                         params={"part": "status", "id": video_id})
     items = resp.json().get("items") if resp.ok else None
     return (items or [{}])[0].get("status", {})
@@ -57,6 +68,8 @@ def status_of(video_id):
 
 def post(path, title, description, tags, due_iso, cfg):
     """Upload one Short. With due_iso it goes up private and YouTube publishes it at that time."""
+    if not has_token("youtube"):
+        raise NoPermission("GOOGLE_REFRESH_TOKEN_YOUTUBE isn't set yet (SETUP.md step 3)")
     path = Path(path)
     status = {"selfDeclaredMadeForKids": bool(cfg.get("made_for_kids", False)),
               "privacyStatus": cfg.get("youtube_privacy", "public")}
@@ -69,9 +82,10 @@ def post(path, title, description, tags, due_iso, cfg):
     size = path.stat().st_size
     start = requests.post(f"{UPLOAD}?uploadType=resumable&part=snippet,status", json=body,
                           timeout=60, headers=headers({"X-Upload-Content-Type": "video/mp4",
-                                                       "X-Upload-Content-Length": str(size)}))
+                                                       "X-Upload-Content-Length": str(size)},
+                                                      kind="youtube"))
     if start.status_code in (401, 403) and "insufficient" in start.text.lower():
-        raise NoPermission("the Google key has no YouTube permission yet (SETUP.md step 3)")
+        raise NoPermission("the YouTube token has no upload permission (SETUP.md step 3)")
     if start.status_code >= 300:
         raise RuntimeError(f"YouTube upload start failed ({start.status_code}): {start.text[:300]}")
     with open(path, "rb") as fh:
@@ -88,4 +102,4 @@ def post(path, title, description, tags, due_iso, cfg):
 
 
 def env_ok():
-    return bool(os.environ.get("GOOGLE_REFRESH_TOKEN"))
+    return has_token("youtube")

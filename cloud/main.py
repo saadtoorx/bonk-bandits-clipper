@@ -278,8 +278,8 @@ def post(opts):
                         "publish time. If Studio lets you schedule it, do that; if it shows as locked, delete it and upload this file.")
                 log(f"YouTube kept video {exc} private with no publish time. Check it in "
                     "YouTube Studio. Putting the rest on today's Studio list instead.", "warn")
-            except RuntimeError as exc:
-                log(f"YouTube upload failed: {str(exc)[:300]}. Putting the rest on today's "
+            except (RuntimeError, SystemExit) as exc:
+                log(f"YouTube upload failed: {str(exc)[:300].rstrip('.')}. Putting the rest on today's "
                     "Studio list instead.", "warn")
             mode = "studio"
         listed.append((when, f, title, text, note))
@@ -328,29 +328,56 @@ def check(opts):
         print(("OK   " if good else "TODO ") + text)
 
     line(bool(shutil.which("ffmpeg")), "ffmpeg installed")
+    from cloud import google_auth, youtube_poster
+
+    def which(kind):
+        secret = google_auth.token_secret(kind)
+        return f" (using the old {secret})" if secret == google_auth.FALLBACK else ""
+
+    # Drive token: your main gaming Gmail
     if gdrive.env_ok():
         try:
-            gdrive.connected()
-            f = gdrive.folders(cfg)
-            line(True, f"Google Drive connected; folders ready under '{cfg['drive_root']}' "
-                       f"({len(gdrive.list_folder(f['review']))} to review, "
-                       f"{len(gdrive.list_folder(f['approved']))} approved)")
-        except BaseException as exc:
-            line(False, f"Google Drive: {str(exc)[:200]}")
-    else:
-        line(False, "Google Drive secrets missing (SETUP.md step 3)")
-    if cfg["poster"] == "youtube" and gdrive.env_ok():
-        try:
-            from cloud import youtube_poster
-            have = youtube_poster.scopes()
-            if youtube_poster.SCOPE_UPLOAD in have:
-                name = youtube_poster.channel_name() if youtube_poster.SCOPE_READ in have else None
-                line(True, f"YouTube upload allowed{f' on channel {name}' if name else ''}")
+            good, _have = gdrive.scope_ok()
+            if not good:
+                line(False, "Drive token: no Drive permission. Make GOOGLE_REFRESH_TOKEN_DRIVE "
+                            "again with drive.file, signed in as your main gaming Gmail "
+                            "(SETUP.md step 3, run B)")
             else:
-                line(False, "YouTube permission missing in the Google key: redo SETUP.md step 3 "
-                            "with all three scopes (until then Shorts go on the daily Studio list)")
+                gdrive.connected()
+                f = gdrive.folders(cfg)
+                line(True, f"Drive token{which('drive')}: folders ready under '{cfg['drive_root']}' "
+                           f"({len(gdrive.list_folder(f['review']))} to review, "
+                           f"{len(gdrive.list_folder(f['approved']))} approved)")
         except BaseException as exc:
-            line(False, f"YouTube: {str(exc)[:200]}")
+            line(False, f"Drive token{which('drive')}: {str(exc)[:200]}")
+    else:
+        miss = [k for k in google_auth.CLIENT if not os.environ.get(k)]
+        miss += [] if google_auth.token_secret("drive") else ["GOOGLE_REFRESH_TOKEN_DRIVE"]
+        line(False, f"Drive token: missing secret(s) {', '.join(miss)} (SETUP.md step 3)")
+
+    # YouTube token: the Bonk Bandits channel
+    if cfg["poster"] == "youtube":
+        if youtube_poster.env_ok():
+            try:
+                have = youtube_poster.scopes()
+                name = youtube_poster.channel_name() if youtube_poster.can_read(have) else None
+                if not youtube_poster.can_upload(have):
+                    line(False, f"YouTube token{which('youtube')}: no upload permission. Make "
+                                "GOOGLE_REFRESH_TOKEN_YOUTUBE again with youtube.upload and "
+                                "youtube.readonly, picking Bonk Bandits (SETUP.md step 3, run A). "
+                                "Until then Shorts go on the daily Studio list")
+                elif not name:
+                    line(False, f"YouTube token{which('youtube')}: upload allowed, but I can't read "
+                                "the channel name, so I can't confirm it's Bonk Bandits. Add "
+                                "youtube.readonly and make the token again (SETUP.md step 3, run A)")
+                else:
+                    line(True, f"YouTube token{which('youtube')}: uploads go to channel '{name}'"
+                               " (if that isn't Bonk Bandits, redo SETUP.md step 3, run A)")
+            except BaseException as exc:
+                line(False, f"YouTube token{which('youtube')}: {str(exc)[:200]}")
+        else:
+            line(False, "YouTube token: missing secret GOOGLE_REFRESH_TOKEN_YOUTUBE (SETUP.md "
+                        "step 3). Until then Shorts go on the daily Studio list")
     elif cfg["poster"] == "studio":
         print("INFO poster is studio: you get a daily Studio list in Drive, nothing is uploaded")
     if os.environ.get("CLAUDE_CODE_OAUTH_TOKEN") and shutil.which("claude"):
