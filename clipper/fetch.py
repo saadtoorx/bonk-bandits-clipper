@@ -43,7 +43,7 @@ def info(url, args, workdir):
     return keep
 
 
-def audio(url, args, workdir):
+def audio(url, args, workdir, timeout=7200):
     """The whole stream's audio. Reused if already downloaded. (Always the full audio:
     YouTube throttles partial downloads, so a slice is slower than the whole thing.)"""
     done = [p for p in workdir.glob("audio.*") if not p.name.endswith((".part", ".ytdl"))]
@@ -52,7 +52,7 @@ def audio(url, args, workdir):
         return done[0]
     log("downloading the stream's audio (video comes later, only for the clips)...", "step")
     run(["yt-dlp", "--no-playlist", "-f", "ba/wa/w", "-o", str(workdir / "audio.%(ext)s"),
-         "--newline", "-N", "4", *args, url], timeout=7200)
+         "--newline", "-N", "4", *args, url], timeout=timeout)
     done = [p for p in workdir.glob("audio.*") if not p.name.endswith((".part", ".ytdl"))]
     if not done:
         raise RuntimeError("yt-dlp finished but no audio file appeared")

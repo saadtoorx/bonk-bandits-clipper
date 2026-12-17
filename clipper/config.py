@@ -89,6 +89,8 @@ DEFAULTS = {
 CLOUD_DEFAULTS = {
     "streams_per_run": 3,
     "max_hours_per_stream": 4,
+    "max_stream_hours": 16,          # skip streams longer than this (24 h marathons stall the download)
+    "audio_timeout_minutes": 45,     # give up on a stream's audio download after this long
     "min_new_minutes": 25,
     "min_score": 60,
     "run_budget_minutes": 240,

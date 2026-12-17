@@ -79,8 +79,18 @@ def one_stream(url, cfg, done_until):
     with timer.stage("look up"):
         info = fetch.info(url, args, work)
     set_tag(info["name"][:18])
+    # A stream that is still live keeps growing, and its download never finishes;
+    # it gets clipped on a later run, once it has ended.
+    if info.get("is_live") or info.get("live_status") == "is_live":
+        raise Skip("still live, will clip it after the stream ends")
+    longest = float(cfg["max_stream_hours"]) * 3600
+    if (info.get("duration") or 0) > longest:
+        raise Skip(f"{minutes(info['duration'])} long, over max_stream_hours ({cfg['max_stream_hours']} h)")
     with timer.stage("download audio"):
-        audio = fetch.audio(url, args, work)
+        try:
+            audio = fetch.audio(url, args, work, timeout=int(cfg["audio_timeout_minutes"]) * 60)
+        except subprocess.TimeoutExpired:
+            raise Skip(f"audio download took over {cfg['audio_timeout_minutes']} min, skipped this run")
     length = probe(audio)["duration"]
     lo = max(float(done_until or 0), length - cfg["max_hours_per_stream"] * 3600, 0.0)
     hi = length
