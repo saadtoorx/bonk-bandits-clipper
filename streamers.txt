@@ -1,13 +1,30 @@
 # Streamers to check for new GTA streams. One per line: platform:name
 # twitch:<login>   youtube:@handle   (Kick: paste links by hand, with --cookies chrome)
 # Only VODs from the last 36 hours with "GTA" in the title are picked.
-twitch:kaicenat
+# List made Dec 17, 2026 from Streams Charts and rplist.gg GTA 6 rankings (English Twitch channels).
+
+# Biggest GTA names on Twitch
 twitch:xqc
-twitch:timthetatman
-twitch:summit1g
-twitch:lirik
-twitch:hasanabi
-twitch:zackrawrr
-twitch:caseoh_
+twitch:penta
+twitch:buddha
+twitch:kaicenat
 twitch:jynxzi
-twitch:ludwig
+twitch:summit1g
+
+# Top GTA 6 hours watched on Twitch, Dec 17
+twitch:vinesauce
+twitch:fuslie
+twitch:flight23white
+twitch:teegrizzley
+
+# Live in GTA 6 on Twitch, Dec 17 and launch week
+twitch:tobs
+twitch:twaimzzz
+twitch:hes2crazy730
+twitch:muvaellaivy
+twitch:whatifjulia
+twitch:chloeyummyyy
+twitch:peter
+twitch:berticuss
+twitch:kwoli
+twitch:mrgibbon
