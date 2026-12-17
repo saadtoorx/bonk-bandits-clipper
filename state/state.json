@@ -1,4 +1,35 @@
 {
-  "runs": [],
-  "streams": {}
+  "runs": [
+    {
+      "at": "2026-12-17T20:16:17+00:00",
+      "clips": 9,
+      "streams": 3
+    }
+  ],
+  "streams": {
+    "twitch:2961048009": {
+      "clips": 3,
+      "done_until": 18411,
+      "last_clipped": "2026-12-17T20:02:16+00:00",
+      "last_error": null,
+      "name": "Chloeyummyyy",
+      "title": "chat w me GTA 6\u2764\ufe0f"
+    },
+    "twitch:2961119126": {
+      "clips": 3,
+      "done_until": 26692,
+      "last_clipped": "2026-12-17T20:16:17+00:00",
+      "last_error": null,
+      "name": "Peter",
+      "title": "ACTION! MAYHAM! NO PROGRESS!\u2744\ufe0f GTA VI\u2744\ufe0f[Chapter 3 still.....]\u26c4\u26c4\u26c4"
+    },
+    "twitch:2961140810": {
+      "clips": 3,
+      "done_until": 21549,
+      "last_clipped": "2026-12-17T20:08:51+00:00",
+      "last_error": null,
+      "name": "Berticuss",
+      "title": "\u2661 The GTA grind continues \u2661 Finishing Chapter 3 today \u2661 !newalerts !alertmenu !d"
+    }
+  }
 }
