@@ -32,6 +32,17 @@
   "emoji_strike": 109,
   "preset": "faster",
 
+  "_brand": "Channel tag on every clip: your logo in a circle plus the name, on a navy pill with a yellow border, just above the strip YouTube Shorts covers. To change the logo, replace assets/logo.png (square PNG) or point brand_logo at another file. brand_y = where the tag's bottom edge sits (0.775 = 77.5% down). An empty \"\" turns the name or the logo off.",
+  "brand_text": "Bonk Bandits",
+  "brand_logo": "assets/logo.png",
+  "brand_y": 0.775,
+  "brand_font_size": 34,
+  "brand_color": "FFD60A",
+  "brand_accent_color": "FFD60A",
+  "brand_bg_color": "0B1026",
+  "_highlight": "Colour of the word being spoken in the captions (Bonk Bandits yellow).",
+  "highlight_color": "FFD60A",
+
   "_review": "false = new clips wait in '1 To review' until you move them to '2 Approved' in the Drive app. true = everything posts by itself.",
   "auto_approve": false,
   "drive_root": "Bonk Bandits Clips",

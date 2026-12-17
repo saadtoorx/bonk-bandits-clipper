@@ -5,7 +5,7 @@ import json
 
 import numpy as np
 
-from . import captions, fetch, hook, layout, scan
+from . import brand, captions, fetch, hook, layout, scan
 from .util import log, pcm, probe, run, slugify
 
 PAD = 4.0   # extra seconds fetched on each side, trimmed off after alignment
@@ -89,6 +89,17 @@ def finish(p, outdir, workdir, cfg, known):
             chain = chain.replace("[v]", "[vh]") + f";[vh][1:v]overlay=(W-w)/2:{top}[v]"
         except (OSError, ValueError) as exc:
             log(f"  title bar skipped ({exc})", "warn")
+    try:
+        tag = brand.render(cfg, workdir / "brand.png")
+    except (OSError, ValueError, KeyError) as exc:
+        tag = None
+        log(f"  channel tag skipped ({exc})", "warn")
+    if tag:
+        png, _, bh = tag
+        cmd += ["-i", str(png)]
+        idx = cmd.count("-i") - 1
+        bottom = int(cfg["output_height"] * cfg["brand_y"])
+        chain = chain.replace("[v]", "[vb]") + f";[vb][{idx}:v]overlay=(W-w)/2:{bottom - bh}[v]"
     speech = "[0:a]loudnorm=I=-14:TP=-1.5:LRA=11[a]" if cfg["loudnorm"] else "[0:a]anull[a]"
     cmd += ["-filter_complex", f"{chain};{speech}", "-map", "[v]", "-map", "[a]",
             "-c:a", "aac", "-b:a", cfg["audio_bitrate"], "-ar", "48000",
