@@ -1,0 +1,6 @@
+faster-whisper
+opencv-python-headless<5
+pillow
+numpy
+yt-dlp
+requests

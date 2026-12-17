@@ -1,0 +1,117 @@
+"""Settings. Defaults below; override any of them in ~/gta6-clips/config.json."""
+
+import json
+import os
+from pathlib import Path
+
+# Cloud: GTA6_HOME points at the runner's scratch folder; GTA6_CONFIG at the repo's config.json.
+HOME = Path(os.environ.get("GTA6_HOME") or (Path.home() / "gta6-clips"))
+
+DEFAULTS = {
+    # --- finding streams ---
+    "game": "Grand Theft Auto VI",   # Twitch category name (official API only)
+    "search": "GTA 6",               # YouTube search words
+    "title_words": ["gta"],          # a watchlist VOD must have one of these in its title
+    "max_age_hours": 36,             # ignore watchlist VODs older than this
+
+    # --- download ---
+    "max_height": 1080,
+
+    # --- listening to the stream ---
+    "scan_model": "tiny",            # fast pass over the whole stream (what Claude reads)
+    "caption_model": "base",         # careful pass over each chosen clip (the captions)
+    "language": None,                # None = detect, or "en"
+    "scan_block_minutes": 20,        # audio is decoded in blocks, so 10-hour streams fit in memory
+    "loud_db": 6.0,                  # louder than the last 2 minutes by this much = a spike
+    "chat": True,                    # YouTube replays: count chat messages per 5 s
+    "chat_timeout": 420,
+
+    # --- picking moments ---
+    "clips_per_stream": 3,
+    "min_duration": 15,
+    "max_duration": 60,
+    "chunk_minutes": 12,             # transcript window per Claude call
+    "claude_parallel": 4,            # Claude calls at the same time (more = faster, more usage)
+    "claude_model": None,            # None = your Claude Code default, or "sonnet" / "opus"
+    "picker": "claude",              # claude | gemini | signals (free, no AI); falls back in that order
+    "gemini_model": "gemini-flash-latest",
+    "sources": ["twitch_top", "watchlist", "youtube"],   # where --find looks
+
+    # --- framing ---
+    "layout": "auto",                # auto | stream | face | fit
+    "output_width": 1080,
+    "output_height": 1920,
+    "cam_height": 760,               # stream layout: height of the facecam panel on top
+    "fit_aspect": 1.7778,            # fit layout: 1.7778 keeps the whole 16:9 frame (cams sit on edges)
+    "track_smoothing": 5,
+
+    # --- hook (the title bar) ---
+    "hook_font_file": "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    "emoji_font_file": "/System/Library/Fonts/Apple Color Emoji.ttc",
+    "emoji_strike": 160,                # Apple = 160, Noto Color Emoji (Linux) = 109
+    "hook_font_size": 54,
+    "hook_y": 0.09,
+    "hook_margin_x": 150,
+
+    # --- captions ---
+    "font": "Arial Black",
+    "font_size": 82,
+    "words_per_group": 4,
+    "uppercase": True,
+    "text_color": "FFFFFF",
+    "highlight_color": "FFE13B",
+    "outline_width": 6,
+    "caption_y": 0.72,
+    "word_pop": True,
+
+    # --- encoding ---
+    "encoder": "libx264",            # or h264_videotoolbox (Mac hardware, much faster)
+    "crf": 20,
+    "preset": "medium",
+    "audio_bitrate": "192k",
+    "loudnorm": True,
+}
+
+
+# Cloud system (cloud/main.py). The repo's config.json overrides these.
+CLOUD_DEFAULTS = {
+    "streams_per_run": 3,
+    "max_hours_per_stream": 4,
+    "min_new_minutes": 25,
+    "min_score": 60,
+    "run_budget_minutes": 240,
+    "auto_approve": False,
+    "drive_root": "Bonk Bandits Clips",
+    "drive_folders": {"review": "1 To review", "approved": "2 Approved",
+                      "scheduled": "3 Scheduled", "studio": "4 Upload in Studio"},
+    "poster": "youtube",
+    "posts_per_day": 4,
+    "post_times_utc": ["14:00", "17:00", "20:00", "23:00"],
+    "local_timezone": "Asia/Karachi",
+    "max_clip_age_days": 4,
+    "credit_streamer": True,
+    "youtube_category_id": "20",
+    "youtube_privacy": "public",
+    "made_for_kids": False,
+    "keep_days_after_post": 30,
+    "keep_unreviewed_days": 10,
+}
+DEFAULTS.update(CLOUD_DEFAULTS)
+
+
+def load(overrides=None):
+    cfg = dict(DEFAULTS)
+    paths = [HOME / "config.json"]
+    if os.environ.get("GTA6_CONFIG"):
+        paths.append(Path(os.environ["GTA6_CONFIG"]))
+    for path in paths:
+        if path.exists():
+            try:
+                cfg.update({k: v for k, v in json.loads(path.read_text()).items()
+                            if not k.startswith("_")})
+            except json.JSONDecodeError as exc:
+                raise SystemExit(f"{path} is not valid JSON: {exc}")
+    for key, value in (overrides or {}).items():
+        if value is not None:
+            cfg[key] = value
+    return cfg

@@ -1,0 +1,388 @@
+"""Bonk Bandits cloud clipper. GitHub Actions runs this on GitHub's computers on a
+schedule; nothing is downloaded or saved on your laptop.
+
+  python -m cloud.main clip    find GTA 6 streams, make Shorts, save them to your gaming Drive
+  python -m cloud.main post    schedule the next approved Shorts on YouTube (or list them for Studio)
+  python -m cloud.main check   test every connection and say what's missing
+
+The clipping itself is your gta6-clipper skill (folder clipper/), unchanged except for:
+cloud folders, Linux fonts, and a picker that falls back from Claude to Gemini to "signals"
+(no AI) so a run never fails just because an AI limit was hit.
+"""
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+os.environ.setdefault("GTA6_CONFIG", str(ROOT / "config.json"))
+os.environ.setdefault("GTA6_WATCHLIST", str(ROOT / "streamers.txt"))
+os.environ.setdefault("GTA6_HOME", str(Path(tempfile.gettempdir()) / "gta6-clips"))
+sys.path.insert(0, str(ROOT))
+
+from clipper import config, fetch, find, moments, render, scan  # noqa: E402
+from clipper.util import Timer, hhmmss, log, minutes, probe, set_tag, slugify  # noqa: E402
+from cloud import gdrive  # noqa: E402
+
+STATE = ROOT / "state" / "state.json"
+UTC = dt.timezone.utc
+
+
+class Skip(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- state (committed to the repo)
+
+def load_state():
+    if STATE.exists():
+        return json.loads(STATE.read_text())
+    return {"streams": {}, "runs": []}
+
+
+def save_state(state):
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    state["runs"] = state.get("runs", [])[-30:]
+    STATE.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n")
+
+
+def stream_key(url):
+    m = re.search(r"twitch\.tv/videos/(\d+)", url)
+    if m:
+        return f"twitch:{m.group(1)}"
+    m = re.search(r"(?:v=|youtu\.be/|/live/)([A-Za-z0-9_-]{11})", url)
+    if m:
+        return f"youtube:{m.group(1)}"
+    return re.sub(r"[^A-Za-z0-9_-]", "_", url.split("://")[-1])[-80:]
+
+
+def now():
+    return dt.datetime.now(UTC)
+
+
+# ---------------------------------------------------------------- clip
+
+def one_stream(url, cfg, done_until):
+    """Your skill's one_stream(), but it only clips the part of the stream not clipped yet."""
+    timer = Timer()
+    args = fetch.base_args(url)
+    work = config.HOME / "work" / stream_key(url).replace(":", "_")
+    work.mkdir(parents=True, exist_ok=True)
+    with timer.stage("look up"):
+        info = fetch.info(url, args, work)
+    set_tag(info["name"][:18])
+    with timer.stage("download audio"):
+        audio = fetch.audio(url, args, work)
+    length = probe(audio)["duration"]
+    lo = max(float(done_until or 0), length - cfg["max_hours_per_stream"] * 3600, 0.0)
+    hi = length
+    if hi - lo < cfg["min_new_minutes"] * 60:
+        audio.unlink(missing_ok=True)
+        raise Skip(f"only {minutes(hi - lo)} new since last run")
+    log(f"{info['title'][:70]} · clipping {hhmmss(lo)}-{hhmmss(hi)} of {minutes(length)}", "ok")
+    pick_dir = work / f"part_{int(lo)}_{int(hi)}"
+    pick_dir.mkdir(exist_ok=True)
+    stream = {"name": info["name"], "title": info["title"], "url": url}
+    with timer.stage("listen"):
+        heard = scan.transcript(audio, lo, hi, pick_dir, cfg)
+        loud = scan.relative(scan.loudness(audio, work))
+        chat = scan.chat_rate(url, args, work, cfg, info)
+    with timer.stage("pick"):
+        try:
+            picked = moments.find(heard, loud, chat, pick_dir, cfg, stream)
+        except RuntimeError as exc:
+            log(str(exc), "warn")
+            picked = []
+    picked = [m for m in picked if int(m.get("score") or 0) >= cfg["min_score"]]
+
+    outdir = config.HOME / "out" / f"{slugify(info['name'], 24)}__{int(lo)}"
+    outdir.mkdir(parents=True, exist_ok=True)
+    made, ready, known = [], [], {}
+    with timer.stage("make clips"):
+        for i, m in enumerate(picked, 1):
+            try:
+                ready.append(render.prepare(url, args, audio, m, i, pick_dir, cfg,
+                                            heard.get("language")))
+            except Exception as exc:
+                log(f"[clip {i}] failed: {str(exc)[:300]}", "err")
+        for p in ready:
+            render.learn(p, cfg, known)
+        for p in ready:
+            try:
+                c = render.finish(p, outdir, pick_dir, cfg, known)
+                c["picker"] = p["moment"].get("picker")
+                made.append(c)
+            except Exception as exc:
+                log(f"[clip {p['index']}] failed: {str(exc)[:300]}", "err")
+    audio.unlink(missing_ok=True)
+    log(f"{minutes(hi - lo)} of stream -> {len(made)} clip(s) in {minutes(timer.total())}", "ok")
+    set_tag("")
+    return info, made, outdir, lo, hi
+
+
+def clip(opts):
+    cfg = config.load()
+    state = load_state()
+    started = time.time()
+    if not gdrive.env_ok() and not opts.local:
+        raise SystemExit("Google Drive isn't connected yet (SETUP.md step 3). "
+                         "Use --local to test without Drive.")
+    drive = gdrive.folders(cfg) if not opts.local else None
+    target = drive and (drive["approved"] if cfg["auto_approve"] else drive["review"])
+
+    queue = [{"url": u} for u in opts.urls]
+    if not queue:
+        log("finding GTA 6 streams...", "step")
+        queue = find.find(cfg, limit=cfg["streams_per_run"] * 4)
+        for i, s in enumerate(queue, 1):
+            print(f"  {i}. {s['name'][:22]:22} {s['views']:>10,} · {s['title'][:60]} ({s['source']})")
+    if not queue:
+        log("no GTA streams found right now; add streamers to streamers.txt", "warn")
+
+    done, total_clips = 0, 0
+    for s in queue:
+        if done >= cfg["streams_per_run"]:
+            break
+        if (time.time() - started) / 60 > cfg["run_budget_minutes"]:
+            log("time budget for this run used up; the rest waits for the next run", "warn")
+            break
+        url = s["url"]
+        key = stream_key(url)
+        mem = state["streams"].get(key, {})
+        try:
+            info, made, outdir, lo, hi = one_stream(url, cfg, mem.get("done_until"))
+        except Skip as exc:
+            log(f"{s.get('name') or url}: skipped, {exc}", "info")
+            continue
+        except Exception as exc:
+            msg = str(exc)
+            if "confirm" in msg and "bot" in msg:
+                msg = ("YouTube blocked GitHub's server (\"confirm you're not a bot\"). "
+                       "Keep YouTube off in config.json sources, or add a cookies file (SETUP.md).")
+            log(f"{url}: {msg[:400]}", "err")
+            mem["last_error"] = msg[:200]
+            state["streams"][key] = mem
+            save_state(state)
+            continue
+        done += 1
+        for c in made:
+            meta = {"hook_text": c["hook_text"], "caption": c.get("caption") or "",
+                    "hashtags": c.get("hashtags") or [], "score": c.get("score"),
+                    "kind": c.get("kind"), "duration": c.get("duration"),
+                    "streamer": info["name"], "stream_title": info["title"], "stream_url": url,
+                    "stream_at": hhmmss(c["stream_start"]), "picker": c.get("picker"),
+                    "made": now().isoformat(timespec="seconds")}
+            if drive:
+                name = f"{c.get('score') or 0} {info['name'][:20]} - {clean_title(c['hook_text'])[:60]}.mp4"
+                tmp = outdir / name
+                (outdir / c["file"]).rename(tmp)
+                gdrive.upload(tmp, target, json.dumps(meta, ensure_ascii=False),
+                              {"score": meta["score"], "streamer": info["name"][:40]})
+                tmp.unlink(missing_ok=True)
+                log(f"  saved to Drive: {name}", "ok")
+            total_clips += 1
+        if drive:
+            shutil.rmtree(outdir, ignore_errors=True)
+        mem.update(done_until=round(hi), name=info["name"], title=info["title"][:80],
+                   last_clipped=now().isoformat(timespec="seconds"), last_error=None)
+        mem["clips"] = mem.get("clips", 0) + len(made)
+        state["streams"][key] = mem
+        save_state(state)
+
+    state.setdefault("runs", []).append({"at": now().isoformat(timespec="seconds"),
+                                         "streams": done, "clips": total_clips})
+    save_state(state)
+    log(f"done: {total_clips} clip(s) from {done} stream(s) in {minutes(time.time() - started)}", "ok")
+
+
+# ---------------------------------------------------------------- post
+
+EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200d]")
+
+
+def clean_title(text):
+    return re.sub(r"\s+", " ", EMOJI.sub("", text or "")).strip()
+
+
+def due_slots(cfg, taken):
+    out = []
+    today = now().date()
+    for day in (today, today + dt.timedelta(days=1)):
+        for hhmm in cfg["post_times_utc"]:
+            h, m = (int(x) for x in hhmm.split(":"))
+            when = dt.datetime(day.year, day.month, day.day, h, m, tzinfo=UTC)
+            if now() + dt.timedelta(minutes=20) < when <= now() + dt.timedelta(hours=26):
+                if when.strftime("%Y-%m-%dT%H:%M") not in taken:
+                    out.append(when)
+    return out[: cfg["posts_per_day"]]
+
+
+def post(opts):
+    cfg = config.load()
+    drive = gdrive.folders(cfg)
+    approved = gdrive.list_folder(drive["approved"])
+    scheduled = gdrive.list_folder(drive["scheduled"])
+    studio = gdrive.list_folder(drive["studio"])
+    taken = {(gdrive.meta_of(f).get("due") or "")[:16] for f in scheduled + studio}
+    cutoff = now() - dt.timedelta(days=cfg["max_clip_age_days"])
+
+    def fresh(f):
+        made = gdrive.meta_of(f).get("made") or f.get("createdTime", "")
+        try:
+            return dt.datetime.fromisoformat(made.replace("Z", "+00:00")) >= cutoff
+        except ValueError:
+            return True
+
+    ready = [f for f in approved if fresh(f)]
+    ready.sort(key=lambda f: (-int(gdrive.meta_of(f).get("score") or 0), f.get("createdTime", "")))
+    slots = due_slots(cfg, taken)
+    mode = cfg["poster"]
+    log(f"{len(ready)} approved clip(s) waiting, {len(slots)} free post slot(s), mode: {mode}", "step")
+    from cloud import youtube_poster
+    listed = []
+    for when, f in zip(slots, ready):
+        note = ""
+        meta = gdrive.meta_of(f)
+        due = when.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        title = clean_title(meta.get("hook_text") or f["name"])[:95]
+        tags = meta.get("hashtags") or ["#gta6"]
+        credit = ""
+        if cfg.get("credit_streamer", True) and meta.get("streamer"):
+            credit = f"\n\nClip from {meta['streamer']}'s stream: {meta.get('stream_url', '')}"
+        text = (meta.get("caption") or title) + credit + "\n\n" + " ".join(tags + ["#shorts"])
+        if opts.dry_run:
+            log(f"[dry run] {mode}: '{title}' at {due}", "info")
+            continue
+        if mode == "youtube":
+            try:
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = gdrive.download(f["id"], Path(tmp) / "clip.mp4")
+                    video_id, due = youtube_poster.post(path, title, text, tags, due, cfg)
+                meta.update(posted_via="youtube", post_id=video_id, due=due)
+                gdrive.move(f["id"], drive["scheduled"], drive["approved"],
+                            json.dumps(meta, ensure_ascii=False))
+                log(f"uploaded '{title}', YouTube publishes it at {due}", "ok")
+                continue
+            except youtube_poster.NoPermission as exc:
+                log(f"{exc}. Putting the rest on today's Studio list instead.", "warn")
+            except youtube_poster.Locked as exc:
+                note = (f"YouTube already has this one as a private video (id {exc}) with no "
+                        "publish time. If Studio lets you schedule it, do that; if it shows as locked, delete it and upload this file.")
+                log(f"YouTube kept video {exc} private with no publish time. Check it in "
+                    "YouTube Studio. Putting the rest on today's Studio list instead.", "warn")
+            except RuntimeError as exc:
+                log(f"YouTube upload failed: {str(exc)[:300]}. Putting the rest on today's "
+                    "Studio list instead.", "warn")
+            mode = "studio"
+        listed.append((when, f, title, text, note))
+        meta.update(posted_via="studio list", due=due)
+        gdrive.move(f["id"], drive["studio"], drive["approved"],
+                    json.dumps(meta, ensure_ascii=False))
+    if listed:
+        from cloud import studio_list
+        studio_list.write(listed, cfg, drive["root"])
+        log(f"wrote today's Studio list with {len(listed)} Short(s) in '{cfg['drive_root']}'", "ok")
+    cleanup(cfg, drive, scheduled + studio)
+
+
+def cleanup(cfg, drive, scheduled):
+    """Trash old clips so the free 15 GB never fills (Drive keeps trash for 30 days)."""
+    def older(f, days, key):
+        stamp = gdrive.meta_of(f).get(key) or f.get("createdTime", "")
+        try:
+            when = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        except ValueError:
+            return False
+        return when < now() - dt.timedelta(days=days)
+
+    gone = 0
+    for f in scheduled:
+        if older(f, cfg["keep_days_after_post"], "due"):
+            gdrive.trash(f["id"])
+            gone += 1
+    for f in gdrive.list_folder(drive["review"]):
+        if older(f, cfg["keep_unreviewed_days"], "made"):
+            gdrive.trash(f["id"])
+            gone += 1
+    if gone:
+        log(f"moved {gone} old clip(s) to Drive's trash", "info")
+
+
+# ---------------------------------------------------------------- check
+
+def check(opts):
+    cfg = config.load()
+    ok = True
+
+    def line(good, text):
+        nonlocal ok
+        ok = ok and good
+        print(("OK   " if good else "TODO ") + text)
+
+    line(bool(shutil.which("ffmpeg")), "ffmpeg installed")
+    if gdrive.env_ok():
+        try:
+            gdrive.connected()
+            f = gdrive.folders(cfg)
+            line(True, f"Google Drive connected; folders ready under '{cfg['drive_root']}' "
+                       f"({len(gdrive.list_folder(f['review']))} to review, "
+                       f"{len(gdrive.list_folder(f['approved']))} approved)")
+        except BaseException as exc:
+            line(False, f"Google Drive: {str(exc)[:200]}")
+    else:
+        line(False, "Google Drive secrets missing (SETUP.md step 3)")
+    if cfg["poster"] == "youtube" and gdrive.env_ok():
+        try:
+            from cloud import youtube_poster
+            have = youtube_poster.scopes()
+            if youtube_poster.SCOPE_UPLOAD in have:
+                name = youtube_poster.channel_name() if youtube_poster.SCOPE_READ in have else None
+                line(True, f"YouTube upload allowed{f' on channel {name}' if name else ''}")
+            else:
+                line(False, "YouTube permission missing in the Google key: redo SETUP.md step 3 "
+                            "with all three scopes (until then Shorts go on the daily Studio list)")
+        except BaseException as exc:
+            line(False, f"YouTube: {str(exc)[:200]}")
+    elif cfg["poster"] == "studio":
+        print("INFO poster is studio: you get a daily Studio list in Drive, nothing is uploaded")
+    if os.environ.get("CLAUDE_CODE_OAUTH_TOKEN") and shutil.which("claude"):
+        try:
+            out = subprocess.run(["claude", "-p", "Reply with the single word OK"], timeout=180,
+                                 capture_output=True, text=True)
+            line("OK" in (out.stdout or ""), "Claude (your Pro plan) answers")
+        except Exception as exc:
+            line(False, f"Claude: {str(exc)[:200]}")
+    else:
+        print("INFO Claude not connected: moments are picked by Gemini or by loudness/chat")
+    print(("INFO " if os.environ.get("GEMINI_API_KEY") else "INFO no ") + "Gemini key (optional backup picker)")
+    tw = os.environ.get("TWITCH_CLIENT_ID") and os.environ.get("TWITCH_CLIENT_SECRET")
+    print("INFO Twitch top-live list " + ("on" if tw else "off (optional, SETUP.md step 6)"))
+    print(f"INFO sources: {', '.join(cfg['sources'])} · poster: {cfg['poster']} · "
+          f"auto_approve: {cfg['auto_approve']} · posts/day: {cfg['posts_per_day']}")
+    if not ok:
+        raise SystemExit(1)
+
+
+def main():
+    p = argparse.ArgumentParser(prog="cloud.main")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("clip")
+    c.add_argument("urls", nargs="*")
+    c.add_argument("--local", action="store_true", help="keep clips here, no Drive (testing)")
+    q = sub.add_parser("post")
+    q.add_argument("--dry-run", action="store_true")
+    sub.add_parser("check")
+    opts = p.parse_args()
+    {"clip": clip, "post": post, "check": check}[opts.cmd](opts)
+
+
+if __name__ == "__main__":
+    main()

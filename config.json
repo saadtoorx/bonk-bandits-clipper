@@ -1,0 +1,51 @@
+{
+  "_read_me": "Settings for the cloud clipper. Edit on github.com (pencil icon). Keys starting with _ are notes.",
+
+  "_finding": "Where to look. youtube is left out on purpose: YouTube blocks GitHub's servers. twitch_top needs the optional Twitch key.",
+  "sources": ["twitch_top", "watchlist"],
+  "search": "GTA 6",
+  "game": "Grand Theft Auto VI",
+  "title_words": ["gta"],
+  "max_age_hours": 36,
+
+  "_per_run": "Each run (every 6 hours) clips at most this many streams, only the newest hours not clipped before.",
+  "streams_per_run": 3,
+  "max_hours_per_stream": 4,
+  "min_new_minutes": 25,
+  "clips_per_stream": 3,
+  "min_score": 60,
+  "min_duration": 15,
+  "max_duration": 45,
+
+  "_picker": "claude uses your Claude Pro plan (no extra cost, but it counts toward your Pro limits). If it fails, gemini (free key) and then signals (no AI) take over.",
+  "picker": "claude",
+  "picker_order": ["claude", "gemini", "signals"],
+  "claude_model": "sonnet",
+  "claude_parallel": 2,
+  "chunk_minutes": 20,
+
+  "_look": "Linux fonts on GitHub's computers (Mac fonts aren't there).",
+  "font": "Liberation Sans",
+  "font_size": 86,
+  "hook_font_file": "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+  "emoji_font_file": "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
+  "emoji_strike": 109,
+  "preset": "faster",
+
+  "_review": "false = new clips wait in '1 To review' until you move them to '2 Approved' in the Drive app. true = everything posts by itself.",
+  "auto_approve": false,
+  "drive_root": "Bonk Bandits Clips",
+
+  "_posting": "youtube = uploads straight to your channel and YouTube publishes each Short at its time. studio = no uploads; you get a daily Google Doc in Drive listing the Shorts to upload yourself in YouTube Studio. youtube falls back to studio by itself if an upload isn't possible.",
+  "poster": "youtube",
+  "_times": "Times are UTC. 14:00, 17:00, 20:00, 23:00 UTC = 7 PM, 10 PM, 1 AM, 4 AM in Pakistan = 9 AM, noon, 3 PM, 6 PM in New York. YouTube allows 100 uploads a day; keep posts_per_day at 5 or less so the channel doesn't look spammy.",
+  "posts_per_day": 4,
+  "post_times_utc": ["14:00", "17:00", "20:00", "23:00"],
+  "local_timezone": "Asia/Karachi",
+  "max_clip_age_days": 4,
+  "credit_streamer": true,
+  "made_for_kids": false,
+
+  "keep_days_after_post": 30,
+  "keep_unreviewed_days": 10
+}
