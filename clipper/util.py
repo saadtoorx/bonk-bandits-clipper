@@ -60,6 +60,10 @@ def clean_env():
     env = dict(os.environ)
     for key in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
         env.pop(key, None)
+    # `claude setup-token` prints a long token that often wraps in the terminal, so a
+    # pasted secret can carry line breaks or spaces. A token never contains whitespace.
+    if env.get("CLAUDE_CODE_OAUTH_TOKEN"):
+        env["CLAUDE_CODE_OAUTH_TOKEN"] = "".join(env["CLAUDE_CODE_OAUTH_TOKEN"].split())
     return env
 
 

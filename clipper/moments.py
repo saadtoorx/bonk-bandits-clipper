@@ -117,16 +117,30 @@ def _ask_gemini(prompt, cfg):
     return "".join(p.get("text", "") for p in parts)
 
 
+# Set once Claude refuses the sign-in, so the rest of the run stops asking it.
+_CLAUDE_REFUSED = []
+_REFUSED_HINT = ("Claude refused the sign-in (401). Make a new token with `claude setup-token` "
+                 "and paste it as the CLAUDE_CODE_OAUTH_TOKEN secret, on one line")
+
+
 def _ask(prompt, cfg):
     if cfg.get("_picker") == "gemini":
         return _ask_gemini(prompt, cfg)
+    if _CLAUDE_REFUSED:
+        raise RuntimeError(_REFUSED_HINT)
     cmd = ["claude", "-p"]
     if cfg.get("claude_model"):
         cmd += ["--model", cfg["claude_model"]]
     proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
                           timeout=600, env=clean_env())
     if proc.returncode != 0:
-        raise RuntimeError(f"claude -p failed: {(proc.stderr or proc.stdout or '').strip()[:300]}")
+        msg = (proc.stderr or proc.stdout or "").strip()
+        if re.search(r"401|authenticat|bearer token", msg, re.I):
+            if not _CLAUDE_REFUSED:
+                _CLAUDE_REFUSED.append(True)
+                log(_REFUSED_HINT, "warn")
+            raise RuntimeError(_REFUSED_HINT)
+        raise RuntimeError(f"claude -p failed: {msg[:300]}")
     return proc.stdout
 
 
@@ -262,7 +276,7 @@ def _order(cfg):
     for p in order:
         if p in out:
             continue
-        if p == "claude" and not shutil.which("claude"):
+        if p == "claude" and (_CLAUDE_REFUSED or not shutil.which("claude")):
             continue
         if p == "gemini" and not os.environ.get("GEMINI_API_KEY"):
             continue

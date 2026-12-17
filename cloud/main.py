@@ -382,9 +382,13 @@ def check(opts):
         print("INFO poster is studio: you get a daily Studio list in Drive, nothing is uploaded")
     if os.environ.get("CLAUDE_CODE_OAUTH_TOKEN") and shutil.which("claude"):
         try:
+            from clipper.util import clean_env
             out = subprocess.run(["claude", "-p", "Reply with the single word OK"], timeout=180,
-                                 capture_output=True, text=True)
-            line("OK" in (out.stdout or ""), "Claude (your Pro plan) answers")
+                                 capture_output=True, text=True, env=clean_env())
+            ok = "OK" in (out.stdout or "")
+            why = "" if ok else " (it said: " + (out.stderr or out.stdout or "").strip()[:160] + \
+                ". Make a new token with `claude setup-token`, SETUP.md step 4)"
+            line(ok, "Claude (your Pro plan) answers" + why)
         except Exception as exc:
             line(False, f"Claude: {str(exc)[:200]}")
     else:
