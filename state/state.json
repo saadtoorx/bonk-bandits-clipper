@@ -4,6 +4,11 @@
       "at": "2026-12-17T20:16:17+00:00",
       "clips": 9,
       "streams": 3
+    },
+    {
+      "at": "2026-12-17T22:19:05+00:00",
+      "clips": 0,
+      "streams": 0
     }
   ],
   "streams": {
@@ -30,6 +35,9 @@
       "last_error": null,
       "name": "Berticuss",
       "title": "\u2661 The GTA grind continues \u2661 Finishing Chapter 3 today \u2661 !newalerts !alertmenu !d"
+    },
+    "twitch:2961232434": {
+      "last_error": "Command '['yt-dlp', '--no-playlist', '-f', 'ba/wa/w', '-o', '/tmp/gta6-clips/work/twitch_2961232434/audio.%(ext)s', '--newline', '-N', '4', 'https://www.twitch.tv/videos/2961232434']' timed out after "
     }
   }
 }
