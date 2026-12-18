@@ -10,6 +10,7 @@ Sources (all free):
      (TWITCH_CLIENT_ID + TWITCH_CLIENT_SECRET in ~/gta6-clips/.env).
 """
 
+import calendar
 import json
 import os
 import time
@@ -75,10 +76,75 @@ def _watch_entries():
     return out
 
 
+def _twitch_gql_vods(login, cfg, why):
+    """Newest finished GTA stream of a Twitch channel, using the game Twitch recorded for
+    each saved stream (so a title without "GTA" still counts). Raises if Twitch's site
+    data can't be read, so the caller falls back to yt-dlp."""
+    q = ('query($login: String!) { user(login: $login) { displayName '
+         'stream { archiveVideo { id } } '
+         'videos(first: 10, type: ARCHIVE, sort: TIME) { edges { node '
+         '{ id title createdAt lengthSeconds viewCount game { name } } } } } }')
+    body = json.dumps({"query": q, "variables": {"login": login}}).encode()
+    req = urllib.request.Request(TWITCH_GQL, data=body, method="POST", headers={
+        "Client-Id": TWITCH_WEB_CLIENT, "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        data = json.loads(resp.read().decode())
+    if data.get("errors"):
+        raise RuntimeError(str(data["errors"][0].get("message"))[:120])
+    user = (data.get("data") or {}).get("user")
+    if not user:
+        raise RuntimeError("no such channel")
+    recording = (((user.get("stream") or {}).get("archiveVideo")) or {}).get("id")
+    game = cfg["game"].lower()
+    words = [w.lower() for w in cfg["title_words"]]
+    max_age = _max_age(cfg) * 3600
+    seen_other = 0
+    for e in ((user.get("videos") or {}).get("edges") or []):
+        v = e.get("node") or {}
+        if not v.get("id") or v["id"] == recording:
+            if v.get("id"):
+                why.append("newest stream still live")
+            continue
+        made = v.get("createdAt") or ""
+        try:
+            ts = calendar.timegm(time.strptime(made[:19], "%Y-%m-%dT%H:%M:%S"))
+        except ValueError:
+            ts = 0
+        if ts and time.time() - ts > max_age:
+            why.append(f"no GTA stream in the last {int(max_age / 3600)} h")
+            return None
+        gname = ((v.get("game") or {}).get("name") or "").lower()
+        title = v.get("title") or ""
+        if gname == game or "gta" in gname or any(w in title.lower() for w in words):
+            return {
+                "url": f"https://www.twitch.tv/videos/{v['id']}", "platform": "twitch",
+                "name": user.get("displayName") or login, "title": title or cfg["game"],
+                "views": v.get("viewCount") or 0, "duration": v.get("lengthSeconds") or 0,
+                "live": False, "source": "watchlist",
+            }
+        seen_other += 1
+    why.append(f"last {seen_other} saved stream(s) were other games" if seen_other else "no saved streams")
+    return None
+
+
+def _max_age(cfg):
+    try:
+        return float(os.environ.get("MAX_AGE_HOURS") or cfg["max_age_hours"])
+    except ValueError:
+        return float(cfg["max_age_hours"])
+
+
 def _latest(platform, handle, cfg, why=None):
     if platform == "youtube" and "youtube" not in (cfg.get("sources") or ["youtube"]):
         return None   # cloud: YouTube is off unless you turn it on (it blocks cloud servers)
     """Newest VOD of one streamer, if it's recent and about GTA."""
+    if platform == "twitch":
+        notes = [] if why is None else why
+        try:
+            return _twitch_gql_vods(handle, cfg, notes)
+        except Exception as exc:  # Twitch changed its site data: use yt-dlp below
+            notes.append(f"Twitch game data not read ({str(exc)[:60]})")
     if platform == "twitch":
         listing = f"https://www.twitch.tv/{handle}/videos?filter=archives&sort=time"
     elif platform == "youtube":
@@ -108,7 +174,7 @@ def _latest(platform, handle, cfg, why=None):
                 why.append("newest stream still live")
             continue   # still streaming: use their last finished GTA stream instead
         ts = full.get("timestamp") or full.get("release_timestamp") or 0
-        if ts and time.time() - ts > cfg["max_age_hours"] * 3600:
+        if ts and time.time() - ts > _max_age(cfg) * 3600:
             if why is not None:
                 why.append(f"last finished stream {int((time.time() - ts) / 3600)} h old")
             return None

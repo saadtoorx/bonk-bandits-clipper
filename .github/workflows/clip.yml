@@ -13,6 +13,10 @@ on:
         description: "Optional, this run only: live lookup viewer bar (empty = config.json, 5000)"
         required: false
         default: ""
+      max_age_hours:
+        description: "Optional, this run only: how old a finished stream may be (empty = config.json, 36)"
+        required: false
+        default: ""
 
 concurrency:
   group: bonk-bandits
@@ -37,6 +41,7 @@ jobs:
       TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
       YT_COOKIES: ${{ secrets.YT_COOKIES }}
       LIVE_MIN_VIEWERS: ${{ inputs.min_viewers }}
+      MAX_AGE_HOURS: ${{ inputs.max_age_hours }}
     steps:
       - uses: actions/checkout@v4
 
