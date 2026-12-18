@@ -108,6 +108,8 @@ def one_stream(url, cfg, done_until):
     with timer.stage("pick"):
         try:
             picked = moments.find(heard, loud, chat, pick_dir, cfg, stream)
+        except moments.NoPicker as exc:
+            raise Skip(f"no AI picker ({exc}); these hours wait for a later run")
         except RuntimeError as exc:
             log(str(exc), "warn")
             picked = []
@@ -147,6 +149,16 @@ def clip(opts):
                          "Use --local to test without Drive.")
     drive = gdrive.folders(cfg) if not opts.local else None
     target = drive and (drive["approved"] if cfg["auto_approve"] else drive["review"])
+
+    moments.check_claude(cfg)
+    if not moments._order(cfg):
+        log("No AI picker can run (Claude refused its sign-in and there's no Gemini key), and "
+            "no-AI picks are off in config.json, so no clips this run. Streams wait for a later run. "
+            + moments._REFUSED_HINT, "warn")
+        state.setdefault("runs", []).append({"at": now().isoformat(timespec="seconds"),
+                                             "streams": 0, "clips": 0, "note": "no AI picker"})
+        save_state(state)
+        return
 
     queue = [{"url": u} for u in opts.urls]
     if not queue:

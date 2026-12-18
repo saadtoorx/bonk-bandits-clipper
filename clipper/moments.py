@@ -123,6 +123,20 @@ _REFUSED_HINT = ("Claude refused the sign-in (401). Make a new token with `claud
                  "and paste it as the CLAUDE_CODE_OAUTH_TOKEN secret, on one line")
 
 
+class NoPicker(Exception):
+    """No allowed picker can run (Claude refused and "signals" isn't in picker_order)."""
+
+
+def check_claude(cfg):
+    """One tiny question at the start of a run, so a refused sign-in is known before any download."""
+    if _CLAUDE_REFUSED or not shutil.which("claude"):
+        return
+    try:
+        _ask("Reply with the word OK.", dict(cfg, _picker="claude"))
+    except (RuntimeError, subprocess.TimeoutExpired) as exc:
+        log(f"Claude check: {str(exc)[:160]}", "warn")
+
+
 def _ask(prompt, cfg):
     if cfg.get("_picker") == "gemini":
         return _ask_gemini(prompt, cfg)
@@ -281,6 +295,8 @@ def _order(cfg):
         if p == "gemini" and not os.environ.get("GEMINI_API_KEY"):
             continue
         out.append(p)
+    if cfg.get("picker_order"):
+        return out              # signals only if the list names it
     return out or ["signals"]
 
 
@@ -290,7 +306,10 @@ def find(scan, loud_rel, chat, workdir, cfg, stream):
         found = json.loads(cache.read_text())
         log(f"reusing {len(found)} picked moment(s)", "ok")
         return found
-    for picker in _order(cfg):
+    order = _order(cfg)
+    if not order:
+        raise NoPicker(_REFUSED_HINT if _CLAUDE_REFUSED else "no AI picker is connected")
+    for picker in order:
         try:
             if picker == "signals":
                 log("picking moments from loudness, chat and hype words (no AI)...", "step")

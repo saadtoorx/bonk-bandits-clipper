@@ -67,7 +67,7 @@ DEFAULTS = {
     # --- channel tag near the bottom of every clip ---
     "brand_text": "Bonk Bandits",    # "" = name off
     "brand_logo": "assets/logo.png", # "" = logo off; relative paths start at config.json's folder
-    "brand_y": 0.775,                # where the badge's bottom edge sits (share of the height);
+    "brand_y": 0.985,                # where the badge's bottom edge sits (share of the height);
                                      # Shorts covers roughly the bottom 20% with its own title/buttons
     "brand_font_size": 34,
     "brand_letter_spacing": 0.14,    # extra space between letters, as a share of the font size
