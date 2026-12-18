@@ -8,7 +8,7 @@
   "title_words": ["gta"],
   "max_age_hours": 36,
 
-  "_per_run": "Each run (every 6 hours) clips at most this many streams, only the newest hours not clipped before.",
+  "_per_run": "Each run (once a day, 05:00 UTC = 10 AM in Pakistan) clips at most this many streams, only the newest hours not clipped before.",
   "streams_per_run": 3,
   "max_hours_per_stream": 4,
   "min_new_minutes": 25,
@@ -17,9 +17,10 @@
   "min_duration": 15,
   "max_duration": 45,
 
-  "_picker": "claude uses your Claude Pro plan (no extra cost, but it counts toward your Pro limits). If it fails, gemini (free key) takes over. signals (no AI, loudness only) is left out because its picks were weak: with no AI picker a run makes no clips and those hours wait. Add \"signals\" to the list to turn it back on.",
-  "picker": "claude",
-  "picker_order": ["claude", "gemini"],
+  "_picker": "gemini (free key) picks first. claude uses your Claude Pro plan and counts toward your Pro limits, so it is only the backup, for at most claude_streams_per_day streams a day (0 = never). If Claude says its limit is reached, the run stops asking it. signals (no AI, loudness only) is left out because its picks were weak: with no AI picker a run makes no clips and those hours wait. Add \"signals\" to the list to turn it back on.",
+  "picker": "gemini",
+  "picker_order": ["gemini", "claude"],
+  "claude_streams_per_day": 3,
   "claude_model": "sonnet",
   "claude_parallel": 2,
   "chunk_minutes": 20,

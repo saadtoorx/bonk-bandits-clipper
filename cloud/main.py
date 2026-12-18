@@ -70,6 +70,25 @@ def now():
 
 # ---------------------------------------------------------------- clip
 
+def claude_today(state):
+    """How many streams Claude was asked about today (UTC); resets each day."""
+    use = state.get("claude_use") or {}
+    return use.get("streams", 0) if use.get("day") == now().date().isoformat() else 0
+
+
+def capped(cfg, state):
+    """cfg for the next stream: Claude left out once today's claude_streams_per_day is used."""
+    if claude_today(state) >= int(cfg.get("claude_streams_per_day", 3)):
+        return dict(cfg, _no_claude=True)
+    return cfg
+
+
+def note_claude(state, before):
+    asked = len(moments.CLAUDE_STREAMS) - before
+    if asked > 0:
+        state["claude_use"] = {"day": now().date().isoformat(), "streams": claude_today(state) + asked}
+
+
 def one_stream(url, cfg, done_until):
     """Your skill's one_stream(), but it only clips the part of the stream not clipped yet."""
     timer = Timer()
@@ -150,11 +169,15 @@ def clip(opts):
     drive = gdrive.folders(cfg) if not opts.local else None
     target = drive and (drive["approved"] if cfg["auto_approve"] else drive["review"])
 
-    moments.check_claude(cfg)
-    if not moments._order(cfg):
-        log("No AI picker can run (Claude refused its sign-in and there's no Gemini key), and "
-            "no-AI picks are off in config.json, so no clips this run. Streams wait for a later run. "
-            + moments._REFUSED_HINT, "warn")
+    log(f"Claude used for {claude_today(state)} of {cfg.get('claude_streams_per_day', 3)} "
+        "stream(s) allowed today", "info")
+    moments.check_claude(capped(cfg, state))
+    if not moments._order(capped(cfg, state)):
+        why = (moments._REFUSED_HINT if moments._CLAUDE_REFUSED else
+               "Claude's usage limit is reached" if moments._CLAUDE_LIMITED else
+               "today's Claude streams (claude_streams_per_day) are used up")
+        log("No AI picker can run (no Gemini key, and " + why + "), and no-AI picks are off in "
+            "config.json, so no clips this run. Streams wait for a later run.", "warn")
         state.setdefault("runs", []).append({"at": now().isoformat(timespec="seconds"),
                                              "streams": 0, "clips": 0, "note": "no AI picker"})
         save_state(state)
@@ -179,8 +202,12 @@ def clip(opts):
         url = s["url"]
         key = stream_key(url)
         mem = state["streams"].get(key, {})
+        before = len(moments.CLAUDE_STREAMS)
         try:
-            info, made, outdir, lo, hi = one_stream(url, cfg, mem.get("done_until"))
+            try:
+                info, made, outdir, lo, hi = one_stream(url, capped(cfg, state), mem.get("done_until"))
+            finally:
+                note_claude(state, before)
         except Skip as exc:
             log(f"{s.get('name') or url}: skipped, {exc}", "info")
             continue
@@ -407,10 +434,16 @@ def check(opts):
             from clipper.util import clean_env
             out = subprocess.run(["claude", "-p", "Reply with the single word OK"], timeout=180,
                                  capture_output=True, text=True, env=clean_env())
-            ok = "OK" in (out.stdout or "")
-            why = "" if ok else " (it said: " + (out.stderr or out.stdout or "").strip()[:160] + \
-                ". Make a new token with `claude setup-token`, SETUP.md step 4)"
-            line(ok, "Claude (your Pro plan) answers" + why)
+            said = (out.stderr or out.stdout or "").strip()
+            ok = "OK" in (out.stdout or "") and len(out.stdout) < 40
+            if not ok and moments.is_limit(said):
+                print("INFO Claude's sign-in works, but your Claude usage limit is reached (it said: "
+                      + said[:160] + "). The clipper uses Gemini first and asks Claude about at most "
+                      + str(cfg.get("claude_streams_per_day", 3)) + " stream(s) a day")
+            else:
+                why = "" if ok else " (it said: " + said[:160] + \
+                    ". Make a new token with `claude setup-token`, SETUP.md step 4)"
+                line(ok, "Claude (your Pro plan) answers" + why)
         except Exception as exc:
             line(False, f"Claude: {str(exc)[:200]}")
     else:

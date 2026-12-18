@@ -119,6 +119,11 @@ def _ask_gemini(prompt, cfg):
 
 # Set once Claude refuses the sign-in, so the rest of the run stops asking it.
 _CLAUDE_REFUSED = []
+# Set once Claude says its usage limit is reached, so the rest of the run stops asking it.
+_CLAUDE_LIMITED = []
+_LIMIT_RE = re.compile(r"hit your (weekly |daily |session )?limit|usage limit|rate limit|429|limit .{0,40}resets", re.I)
+# Streams Claude was asked about in this run (the daily cap counts these).
+CLAUDE_STREAMS = []
 _REFUSED_HINT = ("Claude refused the sign-in (401). Make a new token with `claude setup-token` "
                  "and paste it as the CLAUDE_CODE_OAUTH_TOKEN secret, on one line")
 
@@ -127,9 +132,16 @@ class NoPicker(Exception):
     """No allowed picker can run (Claude refused and "signals" isn't in picker_order)."""
 
 
+def is_limit(msg):
+    return bool(_LIMIT_RE.search(msg or ""))
+
+
 def check_claude(cfg):
-    """One tiny question at the start of a run, so a refused sign-in is known before any download."""
-    if _CLAUDE_REFUSED or not shutil.which("claude"):
+    """One tiny question at the start of a run, so a refused sign-in or a used-up limit is known
+    before any download. Only asked when Claude is the only picker left."""
+    if _CLAUDE_REFUSED or _CLAUDE_LIMITED or cfg.get("_no_claude") or not shutil.which("claude"):
+        return
+    if "gemini" in _order(cfg):
         return
     try:
         _ask("Reply with the word OK.", dict(cfg, _picker="claude"))
@@ -142,6 +154,8 @@ def _ask(prompt, cfg):
         return _ask_gemini(prompt, cfg)
     if _CLAUDE_REFUSED:
         raise RuntimeError(_REFUSED_HINT)
+    if _CLAUDE_LIMITED:
+        raise RuntimeError("Claude's usage limit is reached; not asking it again this run")
     cmd = ["claude", "-p"]
     if cfg.get("claude_model"):
         cmd += ["--model", cfg["claude_model"]]
@@ -154,8 +168,21 @@ def _ask(prompt, cfg):
                 _CLAUDE_REFUSED.append(True)
                 log(_REFUSED_HINT, "warn")
             raise RuntimeError(_REFUSED_HINT)
+        if is_limit(msg):
+            _limited(msg)
         raise RuntimeError(f"claude -p failed: {msg[:300]}")
-    return proc.stdout
+    out = proc.stdout or ""
+    if len(out) < 300 and is_limit(out):
+        _limited(out)
+    return out
+
+
+def _limited(msg):
+    if not _CLAUDE_LIMITED:
+        _CLAUDE_LIMITED.append(True)
+        log(f"Claude's usage limit is reached ({msg.strip()[:120]}); not using Claude for the rest "
+            "of this run", "warn")
+    raise RuntimeError("Claude's usage limit is reached")
 
 
 def _parse(raw):
@@ -290,7 +317,8 @@ def _order(cfg):
     for p in order:
         if p in out:
             continue
-        if p == "claude" and (_CLAUDE_REFUSED or not shutil.which("claude")):
+        if p == "claude" and (_CLAUDE_REFUSED or _CLAUDE_LIMITED or cfg.get("_no_claude")
+                              or not shutil.which("claude")):
             continue
         if p == "gemini" and not os.environ.get("GEMINI_API_KEY"):
             continue
@@ -308,9 +336,14 @@ def find(scan, loud_rel, chat, workdir, cfg, stream):
         return found
     order = _order(cfg)
     if not order:
-        raise NoPicker(_REFUSED_HINT if _CLAUDE_REFUSED else "no AI picker is connected")
+        raise NoPicker(_REFUSED_HINT if _CLAUDE_REFUSED else "Claude's usage limit is reached" if _CLAUDE_LIMITED else "no AI picker is connected")
+    errors_only = True
     for picker in order:
+        if picker == "claude" and (_CLAUDE_REFUSED or _CLAUDE_LIMITED):
+            continue
         try:
+            if picker == "claude":
+                CLAUDE_STREAMS.append(stream)
             if picker == "signals":
                 log("picking moments from loudness, chat and hype words (no AI)...", "step")
                 cands = _signals(scan, loud_rel, chat, cfg, stream)
@@ -319,6 +352,7 @@ def find(scan, loud_rel, chat, workdir, cfg, stream):
         except RuntimeError as exc:
             log(f"{picker} picker: {str(exc)[:160]}", "warn")
             continue
+        errors_only = False
         if cands:
             chosen = _dedupe(cands)[: cfg["clips_per_stream"]]
             for m in chosen:
@@ -328,6 +362,8 @@ def find(scan, loud_rel, chat, workdir, cfg, stream):
             (workdir / "candidates.json").write_text(json.dumps(cands, indent=2))
             return chosen
         log(f"{picker} picker found nothing, trying the next one", "warn")
+    if errors_only:  # no picker could answer (limit, sign-in, quota): keep these hours for later
+        raise NoPicker("no AI picker could answer this time (limit or sign-in)")
     raise RuntimeError("no picker found anything strong enough to clip in this stream")
 
 
@@ -336,7 +372,7 @@ def _find_llm(scan, loud_rel, chat, cfg, stream):
     lines = _lines(words, loud_rel, chat or [], cfg)
     first, total = words[0]["s"], words[-1]["e"]
     window = cfg["chunk_minutes"] * 60
-    chunks = []
+    chunks, failed = [], []
     for i in range(int(np.ceil((total - first) / window))):
         lo, hi = first + i * window, min(first + (i + 1) * window, total)
         body = [f"[{t:.1f}] {text}" for t, text in lines if lo <= t < hi]
@@ -359,6 +395,7 @@ def _find_llm(scan, loud_rel, chat, cfg, stream):
             got = _parse(_ask(prompt, cfg))
         except (RuntimeError, subprocess.TimeoutExpired) as exc:
             log(f"  part {lo / 60:.0f}-{hi / 60:.0f} min skipped: {str(exc)[:120]}", "warn")
+            failed.append(str(exc))
             return []
         ok = []
         for m in got:
@@ -375,4 +412,6 @@ def _find_llm(scan, loud_rel, chat, cfg, stream):
     with ThreadPoolExecutor(max_workers=max(1, int(cfg["claude_parallel"]))) as pool:
         for got in pool.map(work, chunks):
             cands += got
+    if not cands and chunks and len(failed) == len(chunks):
+        raise RuntimeError(f"every part failed: {failed[0][:120]}")
     return cands

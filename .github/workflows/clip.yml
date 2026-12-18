@@ -2,7 +2,7 @@ name: Clip GTA 6 streams
 
 on:
   schedule:
-    - cron: "23 */6 * * *"        # every 6 hours (times are UTC)
+    - cron: "7 5 * * *"           # once a day, 05:07 UTC = 10:07 AM in Pakistan
   workflow_dispatch:
     inputs:
       urls:

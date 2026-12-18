@@ -34,6 +34,7 @@ DEFAULTS = {
     "claude_parallel": 4,            # Claude calls at the same time (more = faster, more usage)
     "claude_model": None,            # None = your Claude Code default, or "sonnet" / "opus"
     "picker": "claude",              # claude | gemini | signals (free, no AI); falls back in that order
+    "claude_streams_per_day": 3,     # at most this many streams a day go to Claude (0 = never)
     "gemini_model": "gemini-flash-latest",
     "sources": ["twitch_top", "watchlist", "youtube"],   # where --find looks
 
