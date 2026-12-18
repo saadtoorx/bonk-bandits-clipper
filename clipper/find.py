@@ -191,12 +191,16 @@ def _live_big(cfg):
     if not game:
         raise RuntimeError(f"no Twitch category called '{cfg['game']}'"
                            + (f" ({data['errors'][0].get('message')})" if data.get("errors") else ""))
-    out = []
+    out, top = [], []
     for e in (game.get("streams") or {}).get("edges") or []:
         n = e.get("node") or {}
         b = n.get("broadcaster") or {}
-        if b.get("login") and (n.get("viewersCount") or 0) >= cfg.get("live_min_viewers", 5000):
+        if not b.get("login"):
+            continue
+        top.append(f"{b.get('displayName') or b['login']} {n.get('viewersCount') or 0:,}")
+        if (n.get("viewersCount") or 0) >= cfg.get("live_min_viewers", 5000):
             out.append((b["login"], b.get("displayName") or b["login"], n["viewersCount"]))
+    log(f"live on Twitch in {cfg['game']}: " + (", ".join(top[:5]) or "nobody"), "info")
     return out
 
 
