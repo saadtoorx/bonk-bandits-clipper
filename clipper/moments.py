@@ -65,6 +65,34 @@ TRANSCRIPT:
 """
 
 
+FINAL_PROMPT = """You clip livestreams for YouTube Shorts and you are paid per view. \
+The stream is by {streamer}, titled "{title}". The game is GTA 6 (Grand Theft Auto VI).
+
+Another model read the whole stream and shortlisted the {n} candidate moments below. \
+Each has its transcript from a little before to a little after (seconds), with markers: \
+[LOUD +NdB] = the audio jumped (yelling, hype), [CHAT xN] = chat moved N times faster than usual. \
+Loud game sounds are not reactions.
+
+Pick at most {want} that would really stop someone scrolling: a genuine peak (first \
+reaction to GTA 6, a crazy discovery, losing it, a funny fail, a strong take) that makes \
+sense with zero context and pays off before it ends. Fewer is fine; return [] if none is \
+strong. You may move start and end inside each candidate's window to open on the hook \
+(~1 s before it) and end right after the payoff, {min_d}-{max_d} s long.
+
+Return ONLY a JSON array, no prose:
+[{{"id": 3, "start": 1312.5, "end": 1349.0, "kind": "reaction",
+  "hook_text": "TIM sees the GTA 6 MAP for the FIRST TIME 😭",
+  "caption": "a post caption that drives comments, under 150 chars",
+  "hashtags": ["#gta6", "#gtavi"], "score": 88,
+  "reason": "one sentence on why this will hold attention"}}]
+score is 1-100 predicted retention; be harsh, 85+ only for clips you'd bet on. hook_text: \
+4-12 words, casual, name the streamer, CAPITALISE the 2-3 drama words, tease the payoff.
+
+CANDIDATES:
+{cands}
+"""
+
+
 def _lines(words, loud, chat, cfg, line_seconds=8):
     """~8 s lines with [LOUD]/[CHAT] markers. Cheap in tokens, easy to read."""
     lines, cur, start = [], [], None
@@ -311,6 +339,105 @@ def _signals(scan, loud_rel, chat, cfg, stream):
     return picks
 
 
+def claude_ok(cfg):
+    return not (_CLAUDE_REFUSED or _CLAUDE_LIMITED or cfg.get("_no_claude")) and bool(shutil.which("claude"))
+
+
+def ready(cfg):
+    """(can this run pick anything?, why not) — checked once before any download."""
+    if cfg.get("picker_mode") == "shortlist":
+        if os.environ.get("GEMINI_API_KEY"):
+            return True, ""
+        if cfg.get("without_gemini") == "claude":
+            check_claude(cfg)
+            if claude_ok(cfg):
+                return True, ""
+        return False, ("no GEMINI_API_KEY secret yet: Gemini makes the shortlist, and "
+                       "without_gemini is \"wait\" so Claude doesn't read whole streams")
+    check_claude(cfg)
+    if _order(cfg):
+        return True, ""
+    return False, (_REFUSED_HINT if _CLAUDE_REFUSED else "Claude's usage limit is reached"
+                   if _CLAUDE_LIMITED else "no AI picker is connected")
+
+
+def _two_stage(scan, loud_rel, chat, cfg, stream):
+    """Gemini reads the whole stream and shortlists; Claude makes the final pick from only
+    the shortlisted windows (one short request per stream)."""
+    if not os.environ.get("GEMINI_API_KEY"):
+        if cfg.get("without_gemini") == "claude" and claude_ok(cfg):
+            CLAUDE_STREAMS.append(stream)
+            cands = _find_llm(scan, loud_rel, chat, dict(cfg, _picker="claude"), stream)
+            chosen = _dedupe(cands)[: cfg["clips_per_stream"]]
+            for m in chosen:
+                m["picker"] = "claude"
+            return chosen, cands
+        raise NoPicker("no GEMINI_API_KEY yet (Gemini makes the shortlist)")
+    try:
+        cands = _find_llm(scan, loud_rel, chat, dict(cfg, _picker="gemini"), stream)
+    except RuntimeError as exc:
+        if "every part failed" in str(exc):
+            raise NoPicker(f"Gemini couldn't answer ({str(exc)[:120]})") from exc
+        raise
+    short = _dedupe(cands)[: int(cfg.get("shortlist_size", 10))]
+    if not short:
+        return [], cands
+    log(f"Gemini shortlisted {len(short)} moment(s)", "ok")
+    if claude_ok(cfg):
+        CLAUDE_STREAMS.append(stream)
+        try:
+            chosen = _final_pick(short, scan, loud_rel, chat, cfg, stream)
+            log(f"Claude kept {len(chosen)} of {len(short)}", "ok")
+            return chosen, cands
+        except (RuntimeError, subprocess.TimeoutExpired) as exc:
+            log(f"Claude's final pick failed: {str(exc)[:140]}", "warn")
+    else:
+        log("Claude is out for now (daily cap, usage limit or sign-in)", "warn")
+    if cfg.get("if_claude_out", "gemini") != "gemini":
+        raise NoPicker("Claude couldn't make the final pick and if_claude_out is \"wait\"")
+    chosen = short[: cfg["clips_per_stream"]]
+    for m in chosen:
+        m["picker"] = "gemini-only"
+    log(f"using Gemini's top {len(chosen)} (marked Gemini only)", "info")
+    return chosen, cands
+
+
+def _final_pick(short, scan, loud_rel, chat, cfg, stream):
+    words = scan["words"]
+    lines = _lines(words, loud_rel, chat or [], cfg)
+    pad, blocks, wins = 15, [], {}
+    for i, m in enumerate(short, 1):
+        lo, hi = m["start"] - pad, m["end"] + pad
+        wins[i] = (lo, hi, m)
+        body = "\n".join(f"[{t:.1f}] {x}" for t, x in lines if lo <= t < hi)
+        blocks.append(f"#{i} window {lo:.1f}-{hi:.1f} s, Gemini's guess {m['start']:.1f}-{m['end']:.1f}, "
+                      f"kind {m.get('kind')}, Gemini score {m.get('score')}\n{body}")
+    prompt = FINAL_PROMPT.format(streamer=stream["name"], title=stream["title"], n=len(short),
+                                 want=cfg["clips_per_stream"], min_d=cfg["min_duration"],
+                                 max_d=cfg["max_duration"], cands="\n\n".join(blocks))
+    raw = _ask(prompt, dict(cfg, _picker="claude"))
+    got = _parse(raw)
+    if not got and not re.search(r"\[\s*\]", raw or ""):
+        raise RuntimeError("Claude's answer wasn't a list of picks")
+    out = []
+    for g in got:
+        try:
+            lo, hi, base = wins[int(g["id"])]
+            start = min(max(float(g.get("start", base["start"])), lo), hi)
+            end = min(max(float(g.get("end", base["end"])), start + 1), hi)
+        except (KeyError, TypeError, ValueError):
+            continue
+        m = dict(base, start=start, end=end)
+        for k in ("kind", "hook_text", "caption", "hashtags", "score", "reason"):
+            if g.get(k) not in (None, ""):
+                m[k] = g[k]
+        s = _snap(m, words, cfg)
+        if s:
+            s["picker"] = "claude"
+            out.append(s)
+    return _dedupe(out)[: cfg["clips_per_stream"]]
+
+
 def _order(cfg):
     order = cfg.get("picker_order") or [cfg.get("picker", "claude"), "claude", "gemini", "signals"]
     out = []
@@ -334,6 +461,13 @@ def find(scan, loud_rel, chat, workdir, cfg, stream):
         found = json.loads(cache.read_text())
         log(f"reusing {len(found)} picked moment(s)", "ok")
         return found
+    if cfg.get("picker_mode") == "shortlist":
+        chosen, cands = _two_stage(scan, loud_rel, chat, cfg, stream)
+        if not chosen:
+            raise RuntimeError("nothing strong enough to clip in this stream")
+        cache.write_text(json.dumps(chosen, indent=2))
+        (workdir / "candidates.json").write_text(json.dumps(cands, indent=2))
+        return chosen
     order = _order(cfg)
     if not order:
         raise NoPicker(_REFUSED_HINT if _CLAUDE_REFUSED else "Claude's usage limit is reached" if _CLAUDE_LIMITED else "no AI picker is connected")

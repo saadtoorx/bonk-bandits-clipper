@@ -123,7 +123,7 @@ def one_stream(url, cfg, done_until):
     with timer.stage("listen"):
         heard = scan.transcript(audio, lo, hi, pick_dir, cfg)
         loud = scan.relative(scan.loudness(audio, work))
-        chat = scan.chat_rate(url, args, work, cfg, info)
+        chat = scan.chat_rate(url, args, work, cfg, info, lo, hi)
     with timer.stage("pick"):
         try:
             picked = moments.find(heard, loud, chat, pick_dir, cfg, stream)
@@ -171,13 +171,9 @@ def clip(opts):
 
     log(f"Claude used for {claude_today(state)} of {cfg.get('claude_streams_per_day', 3)} "
         "stream(s) allowed today", "info")
-    moments.check_claude(capped(cfg, state))
-    if not moments._order(capped(cfg, state)):
-        why = (moments._REFUSED_HINT if moments._CLAUDE_REFUSED else
-               "Claude's usage limit is reached" if moments._CLAUDE_LIMITED else
-               "today's Claude streams (claude_streams_per_day) are used up")
-        log("No AI picker can run (no Gemini key, and " + why + "), and no-AI picks are off in "
-            "config.json, so no clips this run. Streams wait for a later run.", "warn")
+    ok, why = moments.ready(capped(cfg, state))
+    if not ok:
+        log("No clips this run: " + why + ". Streams wait for a later run.", "warn")
         state.setdefault("runs", []).append({"at": now().isoformat(timespec="seconds"),
                                              "streams": 0, "clips": 0, "note": "no AI picker"})
         save_state(state)
@@ -230,7 +226,8 @@ def clip(opts):
                     "stream_at": hhmmss(c["stream_start"]), "picker": c.get("picker"),
                     "made": now().isoformat(timespec="seconds")}
             if drive:
-                name = f"{c.get('score') or 0} {info['name'][:20]} - {clean_title(c['hook_text'])[:60]}.mp4"
+                tag = "[Gemini only] " if c.get("picker") == "gemini-only" else ""
+                name = f"{c.get('score') or 0} {tag}{info['name'][:20]} - {clean_title(c['hook_text'])[:60]}.mp4"
                 tmp = outdir / name
                 (outdir / c["file"]).rename(tmp)
                 gdrive.upload(tmp, target, json.dumps(meta, ensure_ascii=False),
@@ -438,8 +435,8 @@ def check(opts):
             ok = "OK" in (out.stdout or "") and len(out.stdout) < 40
             if not ok and moments.is_limit(said):
                 print("INFO Claude's sign-in works, but your Claude usage limit is reached (it said: "
-                      + said[:160] + "). The clipper uses Gemini first and asks Claude about at most "
-                      + str(cfg.get("claude_streams_per_day", 3)) + " stream(s) a day")
+                      + said[:160] + "). Claude only makes the final pick, at most "
+                      + str(cfg.get("claude_streams_per_day", 3)) + " short request(s) a day")
             else:
                 why = "" if ok else " (it said: " + said[:160] + \
                     ". Make a new token with `claude setup-token`, SETUP.md step 4)"
@@ -448,7 +445,14 @@ def check(opts):
             line(False, f"Claude: {str(exc)[:200]}")
     else:
         print("INFO Claude not connected: moments are picked by Gemini or by loudness/chat")
-    print(("INFO " if os.environ.get("GEMINI_API_KEY") else "INFO no ") + "Gemini key (optional backup picker)")
+    if cfg.get("picker_mode") == "shortlist":
+        if os.environ.get("GEMINI_API_KEY"):
+            print("OK   Gemini key: Gemini shortlists, Claude makes the final pick")
+        else:
+            line(False, "Gemini key: missing secret GEMINI_API_KEY. Gemini makes the shortlist, so "
+                        "no clips are made until it's added (aistudio.google.com/apikey)")
+    else:
+        print(("INFO " if os.environ.get("GEMINI_API_KEY") else "INFO no ") + "Gemini key (optional backup picker)")
     tw = os.environ.get("TWITCH_CLIENT_ID") and os.environ.get("TWITCH_CLIENT_SECRET")
     print("INFO Twitch top-live list " + ("on" if tw else "off (optional, SETUP.md step 6)"))
     print(f"INFO sources: {', '.join(cfg['sources'])} · poster: {cfg['poster']} · "

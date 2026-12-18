@@ -107,9 +107,89 @@ def relative(values, window=120):
     return v - np.median(windows[:, ::4], axis=1)
 
 
-def chat_rate(url, args, workdir, cfg, stream_info):
-    """Messages per 5 s from a YouTube live replay, or None. Best effort, time-boxed."""
-    if not cfg.get("chat") or "youtube" not in (stream_info.get("extractor_key") or "").lower():
+TWITCH_GQL = "https://gql.twitch.tv/gql"
+TWITCH_WEB_CLIENT = "kimne78kx3ncx6brgo4mv6wki5h1ko"   # the public client id Twitch's own web player uses
+TWITCH_COMMENTS_HASH = "b70a3591ff0f4e0313d126c6a1502d79a1c02baebb288227c582044aa76adf6a"
+
+
+def _twitch_page(video_id, offset):
+    """One page of a VOD's chat replay from `offset` seconds: list of comment offsets (s)."""
+    import urllib.request
+    body = json.dumps([{"operationName": "VideoCommentsByOffsetOrCursor",
+                        "variables": {"videoID": video_id, "contentOffsetSeconds": int(offset)},
+                        "extensions": {"persistedQuery": {"version": 1,
+                                                          "sha256Hash": TWITCH_COMMENTS_HASH}}}]).encode()
+    req = urllib.request.Request(TWITCH_GQL, data=body, method="POST", headers={
+        "Client-Id": TWITCH_WEB_CLIENT, "Content-Type": "text/plain;charset=UTF-8",
+        "User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        data = json.loads(resp.read().decode())
+    data = data[0] if isinstance(data, list) else data
+    if data.get("errors"):
+        raise RuntimeError(str(data["errors"])[:120])
+    edges = ((((data.get("data") or {}).get("video") or {}).get("comments") or {}).get("edges") or [])
+    return [float(e["node"]["contentOffsetSeconds"]) for e in edges
+            if (e.get("node") or {}).get("contentOffsetSeconds") is not None]
+
+
+def _twitch_chat(stream_info, workdir, cfg, lo, hi):
+    """Chat speed for a Twitch VOD, sampled: one chat page every `twitch_chat_step` s between
+    lo and hi (a page is ~the next 50-100 messages, so how few seconds it spans = how hard
+    chat was going), filled in to messages per 5 s. Same shape as the YouTube one."""
+    from concurrent.futures import ThreadPoolExecutor
+    import time as _time
+    vid = str(stream_info.get("id") or "").lstrip("v")
+    if not vid.isdigit():
+        return None
+    step = max(5, int(cfg.get("twitch_chat_step", 15)))
+    lo, hi = int(lo or 0), int(hi or stream_info.get("duration") or 0)
+    offsets = list(range(lo, hi, step))
+    if not offsets:
+        return None
+    log(f"reading Twitch chat speed ({len(offsets)} samples)...", "step")
+    deadline = _time.time() + cfg["chat_timeout"]
+    first_err = []
+
+    def sample(off):
+        if _time.time() > deadline:
+            return off, None
+        try:
+            got = [t for t in _twitch_page(vid, off) if t >= off]
+        except Exception as exc:  # network, integrity check, changed API: chat just isn't used
+            if not first_err:
+                first_err.append(str(exc))
+            return off, None
+        if len(got) < 2:
+            return off, 0.0
+        span = max(got) - off
+        return off, 5.0 * len(got) / max(span, 1.0)
+
+    with ThreadPoolExecutor(max_workers=int(cfg.get("twitch_chat_parallel", 8))) as pool:
+        res = [r for r in pool.map(sample, offsets) if r[1] is not None]
+    if len(res) < max(10, len(offsets) // 3):
+        log(f"Twitch chat not used ({(first_err or ['too few samples'])[0][:80]})", "warn")
+        return None
+    xs = np.array([r[0] for r in res], float)
+    ys = np.array([r[1] for r in res], float)
+    rate = [0.0] * (hi // 5 + 1)
+    for k in range(lo // 5, hi // 5 + 1):
+        rate[k] = round(float(np.interp(k * 5, xs, ys)), 2)
+    (workdir / "chat.json").write_text(json.dumps(rate))
+    log(f"Twitch chat speed read ({len(res)} of {len(offsets)} samples)", "ok")
+    return rate
+
+
+def chat_rate(url, args, workdir, cfg, stream_info, lo=None, hi=None):
+    """Messages per 5 s from a YouTube live replay or a Twitch VOD, or None. Best effort, time-boxed."""
+    if not cfg.get("chat"):
+        return None
+    key = (stream_info.get("extractor_key") or "").lower()
+    if "twitch" in key and cfg.get("twitch_chat", True):
+        cache = workdir / "chat.json"
+        if cache.exists():
+            return json.loads(cache.read_text())
+        return _twitch_chat(stream_info, workdir, cfg, lo, hi)
+    if "youtube" not in key:
         return None
     if stream_info.get("live_status") not in ("was_live", "post_live"):
         return None

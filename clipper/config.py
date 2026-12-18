@@ -25,6 +25,9 @@ DEFAULTS = {
     "loud_db": 6.0,                  # louder than the last 2 minutes by this much = a spike
     "chat": True,                    # YouTube replays: count chat messages per 5 s
     "chat_timeout": 420,
+    "twitch_chat": True,             # Twitch VODs: sample chat speed from the chat replay
+    "twitch_chat_step": 15,          # seconds between chat samples
+    "twitch_chat_parallel": 8,
 
     # --- picking moments ---
     "clips_per_stream": 3,
@@ -34,7 +37,11 @@ DEFAULTS = {
     "claude_parallel": 4,            # Claude calls at the same time (more = faster, more usage)
     "claude_model": None,            # None = your Claude Code default, or "sonnet" / "opus"
     "picker": "claude",              # claude | gemini | signals (free, no AI); falls back in that order
-    "claude_streams_per_day": 3,     # at most this many streams a day go to Claude (0 = never)
+    "claude_streams_per_day": 3,
+    "picker_mode": "order",          # order = picker_order; shortlist = Gemini shortlists, Claude picks
+    "shortlist_size": 10,
+    "if_claude_out": "gemini",       # shortlist mode, Claude capped/out: gemini (marked) | wait
+    "without_gemini": "wait",        # shortlist mode, no Gemini key: wait | claude (reads whole streams)     # at most this many streams a day go to Claude (0 = never)
     "gemini_model": "gemini-flash-latest",
     "sources": ["twitch_top", "watchlist", "youtube"],   # where --find looks
 
