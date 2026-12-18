@@ -432,15 +432,15 @@ def check(opts):
             out = subprocess.run(["claude", "-p", "Reply with the single word OK"], timeout=180,
                                  capture_output=True, text=True, env=clean_env())
             said = (out.stderr or out.stdout or "").strip()
-            ok = "OK" in (out.stdout or "") and len(out.stdout) < 40
-            if not ok and moments.is_limit(said):
+            answered = "OK" in (out.stdout or "") and len(out.stdout) < 40
+            if not answered and moments.is_limit(said):
                 print("INFO Claude's sign-in works, but your Claude usage limit is reached (it said: "
                       + said[:160] + "). Claude only makes the final pick, at most "
                       + str(cfg.get("claude_streams_per_day", 3)) + " short request(s) a day")
             else:
-                why = "" if ok else " (it said: " + said[:160] + \
+                why = "" if answered else " (it said: " + said[:160] + \
                     ". Make a new token with `claude setup-token`, SETUP.md step 4)"
-                line(ok, "Claude (your Pro plan) answers" + why)
+                line(answered, "Claude (your Pro plan) answers" + why)
         except Exception as exc:
             line(False, f"Claude: {str(exc)[:200]}")
     else:
