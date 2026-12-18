@@ -457,7 +457,15 @@ def check(opts):
         print("INFO Claude not connected: moments are picked by Gemini or by loudness/chat")
     if cfg.get("picker_mode") == "shortlist":
         if os.environ.get("GEMINI_API_KEY"):
-            print("OK   Gemini key: Gemini shortlists, Claude makes the final pick")
+            try:  # one tiny request, so a wrong key shows here and not in the morning run
+                said = moments._ask_gemini("Reply with the single word OK.", cfg).strip()
+                good = bool(said)
+                line(good, "Gemini key works: Gemini shortlists, Claude makes the final pick"
+                     if good else "Gemini key: Gemini answered with nothing")
+            except Exception as exc:
+                msg = re.sub(r"key=[^&\s]+", "key=***", str(exc))[:200]
+                line(False, f"Gemini key: Gemini refused it ({msg}). Make a new key at "
+                            "aistudio.google.com/apikey and paste it as GEMINI_API_KEY, on one line")
         else:
             line(False, "Gemini key: missing secret GEMINI_API_KEY. Gemini makes the shortlist, so "
                         "no clips are made until it's added (aistudio.google.com/apikey)")
