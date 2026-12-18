@@ -186,7 +186,7 @@ def clip(opts):
         for i, s in enumerate(queue, 1):
             print(f"  {i}. {s['name'][:22]:22} {s['views']:>10,} · {s['title'][:60]} ({s['source']})")
     if not queue:
-        log("no GTA streams found right now; add streamers to streamers.txt", "warn")
+        log("no GTA streams found right now (live lookup and streamers.txt)", "warn")
 
     done, total_clips = 0, 0
     for s in queue:

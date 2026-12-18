@@ -4,7 +4,9 @@ Sources (all free):
   1. YouTube: today's most-viewed long GTA 6 streams (public search, no key).
   2. Your watchlist (~/gta6-clips/streamers.txt): each streamer's newest VOD
      with GTA in the title, on Twitch or YouTube.
-  3. Twitch top live GTA 6 streams, only if you add your own free Twitch API key
+  3. Live lookup ("twitch_live"): the biggest channels playing GTA on Twitch right now
+     (5,000+ viewers), clipped from their last finished GTA stream. No key needed.
+  4. Twitch top live GTA 6 streams, only if you add your own free Twitch API key
      (TWITCH_CLIENT_ID + TWITCH_CLIENT_SECRET in ~/gta6-clips/.env).
 """
 
@@ -84,7 +86,7 @@ def _latest(platform, handle, cfg):
     else:
         return None   # Kick needs browser cookies; paste Kick links by hand
     args = base_args(listing)
-    entries = _flat(listing, 3, args)
+    entries = _flat(listing, 4, args)
     words = [w.lower() for w in cfg["title_words"]]
     for e in entries:
         title = (e.get("title") or "")
@@ -97,6 +99,8 @@ def _latest(platform, handle, cfg):
             full = json.loads(run(["yt-dlp", "-J", "--no-playlist", *args, url], timeout=120))
         except (RuntimeError, ValueError):
             continue
+        if full.get("is_live") or full.get("live_status") == "is_live":
+            continue   # still streaming: use their last finished GTA stream instead
         ts = full.get("timestamp") or full.get("release_timestamp") or 0
         if ts and time.time() - ts > cfg["max_age_hours"] * 3600:
             return None
@@ -169,12 +173,62 @@ def twitch_top(cfg, limit=10):
         return []
 
 
+TWITCH_GQL = "https://gql.twitch.tv/gql"
+TWITCH_WEB_CLIENT = "kimne78kx3ncx6brgo4mv6wki5h1ko"   # Twitch's own public website ID
+
+
+def _live_big(cfg):
+    """Biggest live streams in the GTA category right now, from Twitch's public site data."""
+    q = ('query($name: String!, $n: Int!) { game(name: $name) { streams(first: $n) '
+         '{ edges { node { viewersCount title broadcaster { login displayName } } } } } }')
+    body = json.dumps({"query": q, "variables": {"name": cfg["game"], "n": 30}}).encode()
+    req = urllib.request.Request(TWITCH_GQL, data=body, method="POST", headers={
+        "Client-Id": TWITCH_WEB_CLIENT, "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        data = json.loads(resp.read().decode())
+    game = (data.get("data") or {}).get("game")
+    if not game:
+        raise RuntimeError(f"no Twitch category called '{cfg['game']}'"
+                           + (f" ({data['errors'][0].get('message')})" if data.get("errors") else ""))
+    out = []
+    for e in (game.get("streams") or {}).get("edges") or []:
+        n = e.get("node") or {}
+        b = n.get("broadcaster") or {}
+        if b.get("login") and (n.get("viewersCount") or 0) >= cfg.get("live_min_viewers", 5000):
+            out.append((b["login"], b.get("displayName") or b["login"], n["viewersCount"]))
+    return out
+
+
+def twitch_live(cfg):
+    """Daily live lookup: big channels playing GTA on Twitch now, clipped from their
+    last finished GTA stream. Needs no Twitch key."""
+    try:
+        big = _live_big(cfg)[: cfg.get("live_max_streamers", 8)]
+    except Exception as exc:  # Twitch changed something: carry on with the watchlist
+        log(f"live GTA lookup skipped: {str(exc)[:160]}", "warn")
+        return []
+    log(f"live GTA lookup: {len(big)} channel(s) with {cfg.get('live_min_viewers', 5000):,}+ "
+        "viewers right now", "step")
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        got = list(pool.map(lambda b: _latest("twitch", b[0], cfg), big))
+    out = []
+    for (login, name, viewers), g in zip(big, got):
+        if g:
+            g["views"] = max(g.get("views") or 0, viewers)
+            g["source"] = f"live lookup ({viewers:,} watching now)"
+            out.append(g)
+    return out
+
+
 def find(cfg, limit=5):
     """Biggest streams first, one per streamer."""
     sources = cfg.get("sources") or ["twitch_top", "watchlist", "youtube"]
     found = []
     if "twitch_top" in sources:
         found += twitch_top(cfg)
+    if "twitch_live" in sources:
+        found += twitch_live(cfg)
     if "watchlist" in sources:
         found += watchlist(cfg)
     if "youtube" in sources:
