@@ -177,6 +177,14 @@ TWITCH_GQL = "https://gql.twitch.tv/gql"
 TWITCH_WEB_CLIENT = "kimne78kx3ncx6brgo4mv6wki5h1ko"   # Twitch's own public website ID
 
 
+def _bar(cfg):
+    """Viewer bar: a one-run override from the Clip workflow's min_viewers box, else config."""
+    try:
+        return int(os.environ.get("LIVE_MIN_VIEWERS") or cfg.get("live_min_viewers", 5000))
+    except ValueError:
+        return int(cfg.get("live_min_viewers", 5000))
+
+
 def _live_big(cfg):
     """Biggest live streams in the GTA category right now, from Twitch's public site data."""
     q = ('query($name: String!, $n: Int!) { game(name: $name) { streams(first: $n) '
@@ -198,7 +206,7 @@ def _live_big(cfg):
         if not b.get("login"):
             continue
         top.append(f"{b.get('displayName') or b['login']} {n.get('viewersCount') or 0:,}")
-        if (n.get("viewersCount") or 0) >= cfg.get("live_min_viewers", 5000):
+        if (n.get("viewersCount") or 0) >= _bar(cfg):
             out.append((b["login"], b.get("displayName") or b["login"], n["viewersCount"]))
     log(f"live on Twitch in {cfg['game']}: " + (", ".join(top[:5]) or "nobody"), "info")
     return out
@@ -212,7 +220,7 @@ def twitch_live(cfg):
     except Exception as exc:  # Twitch changed something: carry on with the watchlist
         log(f"live GTA lookup skipped: {str(exc)[:160]}", "warn")
         return []
-    log(f"live GTA lookup: {len(big)} channel(s) with {cfg.get('live_min_viewers', 5000):,}+ "
+    log(f"live GTA lookup: {len(big)} channel(s) with {_bar(cfg):,}+ "
         "viewers right now", "step")
     with ThreadPoolExecutor(max_workers=6) as pool:
         got = list(pool.map(lambda b: _latest("twitch", b[0], cfg), big))

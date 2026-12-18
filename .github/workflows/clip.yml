@@ -9,6 +9,10 @@ on:
         description: "Optional: stream links to clip now, separated by spaces (empty = find them)"
         required: false
         default: ""
+      min_viewers:
+        description: "Optional, this run only: live lookup viewer bar (empty = config.json, 5000)"
+        required: false
+        default: ""
 
 concurrency:
   group: bonk-bandits
@@ -32,6 +36,7 @@ jobs:
       TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
       TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
       YT_COOKIES: ${{ secrets.YT_COOKIES }}
+      LIVE_MIN_VIEWERS: ${{ inputs.min_viewers }}
     steps:
       - uses: actions/checkout@v4
 
