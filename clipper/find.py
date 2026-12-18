@@ -117,6 +117,9 @@ def _twitch_gql_vods(login, cfg, why):
         gname = ((v.get("game") or {}).get("name") or "").lower()
         title = v.get("title") or ""
         if gname == game or "gta" in gname or any(w in title.lower() for w in words):
+            if (v.get("lengthSeconds") or 0) < cfg.get("min_vod_minutes", 30) * 60:
+                why.append(f"GTA stream only {int((v.get('lengthSeconds') or 0) / 60)} min long")
+                continue
             return {
                 "url": f"https://www.twitch.tv/videos/{v['id']}", "platform": "twitch",
                 "name": user.get("displayName") or login, "title": title or cfg["game"],

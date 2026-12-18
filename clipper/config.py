@@ -15,6 +15,7 @@ DEFAULTS = {
     "max_age_hours": 36,             # ignore watchlist VODs older than this
     "live_min_viewers": 5000,        # live lookup: only channels with this many viewers now
     "live_max_streamers": 8,         # live lookup: at most this many channels checked
+    "min_vod_minutes": 30,           # Twitch: skip saved GTA streams shorter than this
 
     # --- download ---
     "max_height": 1080,
