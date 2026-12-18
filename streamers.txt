@@ -1,22 +1,18 @@
 # Streamers to check for new GTA streams. One per line: platform:name
 # twitch:<login>   youtube:@handle   (Kick: paste links by hand, with --cookies chrome)
 # Only VODs from the last 36 hours with "GTA" in the title are picked.
-# List updated Dec 18, 2026 at Saad's ask: only big, high-energy streamers on Twitch who lead
-# GTA viewing, publicly known as male, clean on camera. IShowSpeed and Techno Gamerz stream on
-# YouTube, which blocks GitHub's servers, so they can't be clipped from here.
+# List updated Dec 18, 2026 at Saad's ask: only big, high-energy Twitch streamers whose clips
+# pull views, publicly known as male, clean on camera. Slow roleplay-first streamers were taken
+# out. IShowSpeed and Techno Gamerz stream on YouTube, which blocks GitHub's servers.
 
-# Biggest GTA creators on Twitch (Streams Charts, GTA hours watched in 2026)
+# Biggest GTA viewing on Twitch, very loud
 twitch:xqc
-twitch:buddha
-twitch:penta
+# Huge, high-energy streamers and their circle
 twitch:kaicenat
 twitch:jynxzi
-twitch:summit1g
-
-# Big, loud reactors who play GTA
-twitch:sodapoppin
 twitch:caseoh_
-twitch:flight23white
-twitch:moistcr1tikal
 twitch:fanum
 twitch:agent00
+twitch:lacy
+twitch:stableronaldo
+twitch:flight23white

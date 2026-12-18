@@ -26,6 +26,8 @@ DEFAULTS = {
     "chat": True,                    # YouTube replays: count chat messages per 5 s
     "chat_timeout": 420,
     "twitch_chat": True,             # Twitch VODs: sample chat speed from the chat replay
+    "outfit_check": True,            # Gemini skips clips with revealing outfits (1 request/clip)
+    "outfit_frames": 3,
     "twitch_chat_step": 15,          # seconds between chat samples
     "twitch_chat_parallel": 8,
 

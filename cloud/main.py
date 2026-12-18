@@ -28,7 +28,7 @@ os.environ.setdefault("GTA6_WATCHLIST", str(ROOT / "streamers.txt"))
 os.environ.setdefault("GTA6_HOME", str(Path(tempfile.gettempdir()) / "gta6-clips"))
 sys.path.insert(0, str(ROOT))
 
-from clipper import config, fetch, find, moments, render, scan  # noqa: E402
+from clipper import config, fetch, find, moments, outfit, render, scan  # noqa: E402
 from clipper.util import Timer, hhmmss, log, minutes, probe, set_tag, slugify  # noqa: E402
 from cloud import gdrive  # noqa: E402
 
@@ -150,6 +150,14 @@ def one_stream(url, cfg, done_until):
             try:
                 c = render.finish(p, outdir, pick_dir, cfg, known)
                 c["picker"] = p["moment"].get("picker")
+                keep, note = outfit.check(outdir / c["file"], cfg)
+                if not keep:
+                    log(f"[clip {p['index']}] skipped by the outfit check: {note}", "info")
+                    (outdir / c["file"]).unlink(missing_ok=True)
+                    continue
+                if note:
+                    log(f"[clip {p['index']}] outfit check {note}", "warn")
+                    c["outfit"] = "unchecked"
                 made.append(c)
             except Exception as exc:
                 log(f"[clip {p['index']}] failed: {str(exc)[:300]}", "err")
@@ -227,6 +235,8 @@ def clip(opts):
                     "made": now().isoformat(timespec="seconds")}
             if drive:
                 tag = "[Gemini only] " if c.get("picker") == "gemini-only" else ""
+                if c.get("outfit") == "unchecked":
+                    tag += "[Outfit unchecked] "
                 name = f"{c.get('score') or 0} {tag}{info['name'][:20]} - {clean_title(c['hook_text'])[:60]}.mp4"
                 tmp = outdir / name
                 (outdir / c["file"]).rename(tmp)
