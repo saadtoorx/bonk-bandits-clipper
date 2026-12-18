@@ -9,9 +9,22 @@
       "at": "2026-12-17T22:19:05+00:00",
       "clips": 0,
       "streams": 0
+    },
+    {
+      "at": "2026-12-18T05:53:03+00:00",
+      "clips": 6,
+      "streams": 2
     }
   ],
   "streams": {
+    "twitch:2960859984": {
+      "clips": 3,
+      "done_until": 20565,
+      "last_clipped": "2026-12-18T05:42:08+00:00",
+      "last_error": null,
+      "name": "Vinesauce",
+      "title": "Cursed Christmas Ornaments, ShroomJam (finale), GTA VI: Poop Burgling"
+    },
     "twitch:2961048009": {
       "clips": 3,
       "done_until": 18411,
@@ -37,7 +50,12 @@
       "title": "\u2661 The GTA grind continues \u2661 Finishing Chapter 3 today \u2661 !newalerts !alertmenu !d"
     },
     "twitch:2961232434": {
-      "last_error": "Command '['yt-dlp', '--no-playlist', '-f', 'ba/wa/w', '-o', '/tmp/gta6-clips/work/twitch_2961232434/audio.%(ext)s', '--newline', '-N', '4', 'https://www.twitch.tv/videos/2961232434']' timed out after "
+      "clips": 3,
+      "done_until": 30144,
+      "last_clipped": "2026-12-18T05:52:37+00:00",
+      "last_error": null,
+      "name": "Kwoli",
+      "title": "DRONE on and on and on | !60fps \ud83e\uddc8 | GTA VI DAY 16: CHAPTER 3 \ud83d\ude93"
     }
   }
 }
