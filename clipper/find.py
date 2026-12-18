@@ -75,7 +75,7 @@ def _watch_entries():
     return out
 
 
-def _latest(platform, handle, cfg):
+def _latest(platform, handle, cfg, why=None):
     if platform == "youtube" and "youtube" not in (cfg.get("sources") or ["youtube"]):
         return None   # cloud: YouTube is off unless you turn it on (it blocks cloud servers)
     """Newest VOD of one streamer, if it's recent and about GTA."""
@@ -88,9 +88,13 @@ def _latest(platform, handle, cfg):
     args = base_args(listing)
     entries = _flat(listing, 4, args)
     words = [w.lower() for w in cfg["title_words"]]
+    if why is not None and not entries:
+        why.append("no saved streams (VODs) to read")
     for e in entries:
         title = (e.get("title") or "")
-        if words and not any(w in title.lower() for w in words):
+        if words and not any(w in title.lower() for w in words) and not cfg.get("_any_title"):
+            if why is not None:
+                why.append(f"no GTA in title: {title[:50]}")
             continue
         url = e.get("url") or e.get("webpage_url")
         if url and not url.startswith("http"):
@@ -100,9 +104,13 @@ def _latest(platform, handle, cfg):
         except (RuntimeError, ValueError):
             continue
         if full.get("is_live") or full.get("live_status") == "is_live":
+            if why is not None:
+                why.append("newest stream still live")
             continue   # still streaming: use their last finished GTA stream instead
         ts = full.get("timestamp") or full.get("release_timestamp") or 0
         if ts and time.time() - ts > cfg["max_age_hours"] * 3600:
+            if why is not None:
+                why.append(f"last finished stream {int((time.time() - ts) / 3600)} h old")
             return None
         return {
             "url": url, "platform": platform, "name": full.get("channel") or full.get("uploader") or handle,
@@ -222,10 +230,13 @@ def twitch_live(cfg):
         return []
     log(f"live GTA lookup: {len(big)} channel(s) with {_bar(cfg):,}+ "
         "viewers right now", "step")
+    whys = [[] for _ in big]
     with ThreadPoolExecutor(max_workers=6) as pool:
-        got = list(pool.map(lambda b: _latest("twitch", b[0], cfg), big))
+        got = list(pool.map(lambda b, w: _latest("twitch", b[0], cfg, w), big, whys))
     out = []
-    for (login, name, viewers), g in zip(big, got):
+    for (login, name, viewers), g, w in zip(big, got, whys):
+        if not g:
+            log(f"  {name}: not used ({'; '.join(w) or 'nothing found'})", "info")
         if g:
             g["views"] = max(g.get("views") or 0, viewers)
             g["source"] = f"live lookup ({viewers:,} watching now)"
