@@ -355,6 +355,8 @@ def twitch_saved(cfg):
         length = v.get("lengthSeconds") or 0
         if now - ts > max_age or length < min_len:
             continue
+        if (v.get("viewCount") or 0) < cfg.get("saved_min_views", 300):
+            continue
         if ts + length > now - 15 * 60:  # ends in the last 15 min: probably still live
             continue
         o = v.get("owner") or {}

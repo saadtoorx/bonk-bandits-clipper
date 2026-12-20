@@ -13,9 +13,10 @@ DEFAULTS = {
     "search": "GTA 6",               # YouTube search words
     "title_words": ["gta"],          # a watchlist VOD must have one of these in its title
     "max_age_hours": 36,             # ignore watchlist VODs older than this
-    "live_min_viewers": 2000,        # live lookup: only channels with this many viewers now
+    "live_min_viewers": 1000,        # live lookup: only channels with this many viewers now
     "live_max_streamers": 8,         # live lookup: at most this many channels checked
     "saved_max_streams": 6,          # saved-stream lookup: at most this many finished streams
+    "saved_min_views": 300,          # saved-stream lookup: skip saved streams with fewer views
     "min_vod_minutes": 30,           # Twitch: skip saved GTA streams shorter than this
 
     # --- download ---
