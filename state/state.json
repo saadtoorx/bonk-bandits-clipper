@@ -1,4 +1,8 @@
 {
+  "claude_use": {
+    "day": "2026-12-20",
+    "streams": 3
+  },
   "runs": [
     {
       "at": "2026-12-17T20:16:17+00:00",
@@ -49,6 +53,11 @@
       "at": "2026-12-19T10:33:23+00:00",
       "clips": 0,
       "streams": 0
+    },
+    {
+      "at": "2026-12-20T11:09:34+00:00",
+      "clips": 1,
+      "streams": 3
     }
   ],
   "streams": {
@@ -94,6 +103,30 @@
     },
     "twitch:2961546519": {
       "last_error": "command failed (1): yt-dlp\nERROR: [twitch:vod] 2961546519: You must be logged into an account that has access to this subscriber-only content. Use --cookies, --cookies-from-browser, --username and --p"
+    },
+    "twitch:2963235363": {
+      "clips": 1,
+      "done_until": 11020,
+      "last_clipped": "2026-12-20T11:07:28+00:00",
+      "last_error": null,
+      "name": "CreamTheRabbit",
+      "title": "OKAY I GET TO PLAY NOW GAMERS HEHEHEHEHE ft @datelbunboi mostly | !skinclub"
+    },
+    "twitch:2963301799": {
+      "clips": 0,
+      "done_until": 41888,
+      "last_clipped": "2026-12-20T10:55:46+00:00",
+      "last_error": null,
+      "name": "moitaofc",
+      "title": "[GODRICS+18] 01 YKZ - INESPERADA OCASI\u00c3O ! FAVELA DE ARMAS ! A \u00daLTIMA DAN\u00c7A INIC"
+    },
+    "twitch:2963415393": {
+      "clips": 0,
+      "done_until": 3512,
+      "last_clipped": "2026-12-20T11:09:34+00:00",
+      "last_error": null,
+      "name": "dragonboba_vt",
+      "title": "DAY 17 (p2) playing GTA. Once a criminal always a criminal..."
     }
   }
 }
