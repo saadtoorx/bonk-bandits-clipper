@@ -7,6 +7,7 @@ loudness + chat spikes + hype words). If one picker finds nothing (for example y
 Claude plan hit its usage limit), the next one in cfg["picker_order"] takes over."""
 
 import json
+import time
 import os
 import re
 import shutil
@@ -136,11 +137,18 @@ def _ask_gemini(prompt, cfg):
                        "generationConfig": {"temperature": 0.4}}).encode()
     req = urllib.request.Request(url, data=body, method="POST", headers={
         "Content-Type": "application/json", "x-goog-api-key": key})
-    try:
-        with urllib.request.urlopen(req, timeout=300) as resp:
-            data = json.loads(resp.read().decode())
-    except Exception as exc:  # quota, network: let the next picker take over
-        raise RuntimeError(f"Gemini failed: {exc}") from exc
+    waits = list(cfg.get("gemini_retry_waits", [15, 45]))
+    while True:
+        try:
+            with urllib.request.urlopen(req, timeout=300) as resp:
+                data = json.loads(resp.read().decode())
+            break
+        except Exception as exc:  # busy (503) or too fast (429): wait and try again
+            busy = getattr(exc, "code", None) in (429, 500, 503)
+            if busy and waits:
+                time.sleep(waits.pop(0))
+                continue
+            raise RuntimeError(f"Gemini failed: {exc}") from exc
     parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
     return "".join(p.get("text", "") for p in parts)
 
@@ -517,8 +525,8 @@ def _find_llm(scan, loud_rel, chat, cfg, stream):
 
     want = max(2, min(5, round(cfg["clips_per_stream"] / len(chunks)) + 2))
     who = "Gemini" if cfg.get("_picker") == "gemini" else "Claude"
-    log(f"{who} is reading {len(chunks)} part(s) of the stream, "
-        f"{cfg['claude_parallel']} at a time...", "step")
+    par = cfg.get("gemini_parallel", 1) if cfg.get("_picker") == "gemini" else cfg["claude_parallel"]
+    log(f"{who} is reading {len(chunks)} part(s) of the stream, {par} at a time...", "step")
 
     def work(chunk):
         lo, hi, body = chunk
@@ -543,7 +551,7 @@ def _find_llm(scan, loud_rel, chat, cfg, stream):
         return ok
 
     cands = []
-    with ThreadPoolExecutor(max_workers=max(1, int(cfg["claude_parallel"]))) as pool:
+    with ThreadPoolExecutor(max_workers=max(1, int(par))) as pool:
         for got in pool.map(work, chunks):
             cands += got
     if not cands and chunks and len(failed) == len(chunks):

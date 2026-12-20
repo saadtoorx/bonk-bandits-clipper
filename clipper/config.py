@@ -39,6 +39,8 @@ DEFAULTS = {
     "min_duration": 15,
     "max_duration": 60,
     "chunk_minutes": 12,             # transcript window per Claude call
+    "gemini_parallel": 1,            # Gemini calls at the same time (free tier: keep at 1)
+    "gemini_retry_waits": [15, 45],  # seconds to wait before retrying a busy Gemini (503/429)
     "claude_parallel": 4,            # Claude calls at the same time (more = faster, more usage)
     "claude_model": None,            # None = your Claude Code default, or "sonnet" / "opus"
     "picker": "claude",              # claude | gemini | signals (free, no AI); falls back in that order

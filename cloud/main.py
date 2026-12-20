@@ -132,7 +132,12 @@ def one_stream(url, cfg, done_until):
         except RuntimeError as exc:
             log(str(exc), "warn")
             picked = []
-    picked = [m for m in picked if int(m.get("score") or 0) >= cfg["min_score"]]
+    # Claude's final pick is the judge; the score floor only filters Gemini-only picks.
+    kept = [m for m in picked if m.get("picker") == "claude"
+            or int(m.get("score") or 0) >= cfg["min_score"]]
+    if len(kept) < len(picked):
+        log(f"{len(picked) - len(kept)} pick(s) dropped: score under {cfg['min_score']}", "info")
+    picked = kept
 
     outdir = config.HOME / "out" / f"{slugify(info['name'], 24)}__{int(lo)}"
     outdir.mkdir(parents=True, exist_ok=True)
