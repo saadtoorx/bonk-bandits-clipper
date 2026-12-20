@@ -2,10 +2,11 @@
   "_read_me": "Settings for the cloud clipper. Edit on github.com (pencil icon). Keys starting with _ are notes.",
 
   "_finding": "Where to look. youtube is left out on purpose: YouTube blocks GitHub's servers. twitch_top needs the optional Twitch key.",
-  "_sources": "twitch_live = each run, the biggest channels playing GTA on Twitch right now (live_min_viewers+ viewers) are clipped from their last finished GTA stream; watchlist = streamers.txt. Remove twitch_live to use only your list.",
-  "sources": ["twitch_live", "watchlist", "twitch_top"],
+  "_sources": "twitch_live = each run, the biggest channels playing GTA on Twitch right now (live_min_viewers+ viewers) are clipped from their last finished GTA stream; twitch_saved = Twitch's most-watched finished GTA streams from the last max_age_hours (up to saved_max_streams), whatever time the run starts; watchlist = streamers.txt. Remove twitch_live to use only your list.",
+  "sources": ["twitch_live", "twitch_saved", "watchlist", "twitch_top"],
   "live_min_viewers": 2000,
   "live_max_streamers": 8,
+  "saved_max_streams": 6,
   "search": "GTA 6",
   "game": "Grand Theft Auto VI",
   "title_words": ["gta"],

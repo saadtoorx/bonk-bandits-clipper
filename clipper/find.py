@@ -5,8 +5,10 @@ Sources (all free):
   2. Your watchlist (~/gta6-clips/streamers.txt): each streamer's newest VOD
      with GTA in the title, on Twitch or YouTube.
   3. Live lookup ("twitch_live"): the biggest channels playing GTA on Twitch right now
-     (5,000+ viewers), clipped from their last finished GTA stream. No key needed.
-  4. Twitch top live GTA 6 streams, only if you add your own free Twitch API key
+     (live_min_viewers+ viewers), clipped from their last finished GTA stream. No key needed.
+  4. Saved-stream lookup ("twitch_saved"): Twitch's most-watched finished GTA streams
+     from the last max_age_hours, whoever made them. No key needed.
+  5. Twitch top live GTA 6 streams, only if you add your own free Twitch API key
      (TWITCH_CLIENT_ID + TWITCH_CLIENT_SECRET in ~/gta6-clips/.env).
 """
 
@@ -124,7 +126,7 @@ def _twitch_gql_vods(login, cfg, why):
                 "url": f"https://www.twitch.tv/videos/{v['id']}", "platform": "twitch",
                 "name": user.get("displayName") or login, "title": title or cfg["game"],
                 "views": v.get("viewCount") or 0, "duration": v.get("lengthSeconds") or 0,
-                "live": False, "source": "watchlist",
+                "live": False, "source": "watchlist", "game_ok": True,
             }
         seen_other += 1
     why.append(f"last {seen_other} saved stream(s) were other games" if seen_other else "no saved streams")
@@ -313,6 +315,69 @@ def twitch_live(cfg):
     return out
 
 
+def _game_videos(cfg, sort):
+    q = ('query($name: String!, $sort: VideoSort) { game(name: $name) { '
+         'videos(first: 100, types: [ARCHIVE], sort: $sort) { edges { node '
+         '{ id title createdAt lengthSeconds viewCount owner { login displayName } } } } } }')
+    body = json.dumps({"query": q, "variables": {"name": cfg["game"], "sort": sort}}).encode()
+    req = urllib.request.Request(TWITCH_GQL, data=body, method="POST", headers={
+        "Client-Id": TWITCH_WEB_CLIENT, "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        data = json.loads(resp.read().decode())
+    if data.get("errors"):
+        raise RuntimeError(str(data["errors"][0].get("message"))[:160])
+    game = (data.get("data") or {}).get("game")
+    if not game:
+        raise RuntimeError(f"no Twitch category called '{cfg['game']}'")
+    return [e.get("node") or {} for e in ((game.get("videos") or {}).get("edges") or [])]
+
+
+def twitch_saved(cfg):
+    """Saved-stream lookup: the most-watched finished GTA streams on Twitch from the last
+    max_age_hours, whatever time the run starts. One per channel. Needs no Twitch key."""
+    vids = {}
+    for sort in ("VIEWS", "TIME"):
+        try:
+            for v in _game_videos(cfg, sort):
+                if v.get("id"):
+                    vids[v["id"]] = v
+        except Exception as exc:  # Twitch changed something: carry on with the others
+            log(f"saved-stream lookup ({sort.lower()}) skipped: {str(exc)[:160]}", "warn")
+    now, max_age = time.time(), _max_age(cfg) * 3600
+    min_len = cfg.get("min_vod_minutes", 30) * 60
+    best = {}
+    for v in vids.values():
+        try:
+            ts = calendar.timegm(time.strptime((v.get("createdAt") or "")[:19], "%Y-%m-%dT%H:%M:%S"))
+        except ValueError:
+            continue
+        length = v.get("lengthSeconds") or 0
+        if now - ts > max_age or length < min_len:
+            continue
+        if ts + length > now - 15 * 60:  # ends in the last 15 min: probably still live
+            continue
+        o = v.get("owner") or {}
+        if not o.get("login"):
+            continue
+        k = o["login"].lower()
+        if k not in best or (v.get("viewCount") or 0) > (best[k].get("viewCount") or 0):
+            best[k] = v
+    ranked = sorted(best.values(), key=lambda v: -(v.get("viewCount") or 0))
+    ranked = ranked[: cfg.get("saved_max_streams", 6)]
+    log(f"saved-stream lookup: {len(ranked)} finished GTA stream(s) from the last "
+        f"{int(max_age / 3600)} h: " + (", ".join(
+            f"{(v.get('owner') or {}).get('displayName') or v['owner']['login']} "
+            f"{v.get('viewCount') or 0:,} views" for v in ranked) or "none"), "step")
+    return [{
+        "url": f"https://www.twitch.tv/videos/{v['id']}", "platform": "twitch",
+        "name": (v.get("owner") or {}).get("displayName") or v["owner"]["login"],
+        "title": v.get("title") or cfg["game"], "views": v.get("viewCount") or 0,
+        "duration": v.get("lengthSeconds") or 0, "live": False, "game_ok": True,
+        "source": f"saved-stream lookup ({v.get('viewCount') or 0:,} views)",
+    } for v in ranked]
+
+
 def find(cfg, limit=5):
     """Biggest streams first, one per streamer."""
     sources = cfg.get("sources") or ["twitch_top", "watchlist", "youtube"]
@@ -321,13 +386,16 @@ def find(cfg, limit=5):
         found += twitch_top(cfg)
     if "twitch_live" in sources:
         found += twitch_live(cfg)
+    if "twitch_saved" in sources:
+        found += twitch_saved(cfg)
     if "watchlist" in sources:
         found += watchlist(cfg)
     if "youtube" in sources:
         found += youtube_today(cfg["search"] + " stream")
     best = {}
     for s in found:
-        if not any(w.lower() in s["title"].lower() for w in cfg["title_words"]):
+        if not s.get("game_ok") and not any(
+                w.lower() in s["title"].lower() for w in cfg["title_words"]):
             continue
         key = s["name"].lower()
         if key not in best or s["views"] > best[key]["views"]:
