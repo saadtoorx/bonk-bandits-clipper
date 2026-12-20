@@ -10,7 +10,7 @@ on:
         required: false
         default: ""
       min_viewers:
-        description: "Optional, this run only: live lookup viewer bar (empty = config.json, 5000)"
+        description: "Optional, this run only: live lookup viewer bar (empty = config.json, 2000)"
         required: false
         default: ""
       max_age_hours:
