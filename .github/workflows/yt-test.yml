@@ -1,0 +1,44 @@
+name: Test YouTube download
+
+# Manual only. Tries to download one minute of one public YouTube GTA 6 stream
+# from GitHub's cloud, with no cookies, no login and no proxy. Saves nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Optional: a YouTube video link (empty = search YouTube for a GTA 6 stream)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q -U "yt-dlp[default]"
+          yt-dlp --version
+      - name: Find a GTA 6 stream
+        env:
+          URL: ${{ inputs.url }}
+        run: |
+          if [ -z "$URL" ]; then
+            URL=$(yt-dlp --flat-playlist --print url "ytsearch5:GTA 6 stream" 2>&1 | grep -m1 'youtube.com/watch' || true)
+          fi
+          echo "video: $URL"
+          echo "URL=$URL" >> "$GITHUB_ENV"
+      - name: Read the video's details (no download)
+        continue-on-error: true
+        run: yt-dlp --skip-download --print "%(title)s | %(duration_string)s | live=%(is_live)s" "$URL"
+      - name: Download one minute
+        run: |
+          yt-dlp -f "bv*[height<=480]+ba/b[height<=480]/worst" --download-sections "*0:00-1:00" \
+            -o "/tmp/test.%(ext)s" "$URL"
+          ls -la /tmp/test.* && echo "RESULT: YouTube download worked from GitHub's cloud"
