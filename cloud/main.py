@@ -204,6 +204,9 @@ def clip(opts):
         if (time.time() - started) / 60 > cfg["run_budget_minutes"]:
             log("time budget for this run used up; the rest waits for the next run", "warn")
             break
+        if moments.GEMINI_OUT:
+            log("Gemini's free limit is used up for now; the streams wait for the next run", "warn")
+            break
         url = s["url"]
         key = stream_key(url)
         mem = state["streams"].get(key, {})

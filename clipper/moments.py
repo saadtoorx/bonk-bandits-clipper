@@ -137,6 +137,8 @@ def _ask_gemini(prompt, cfg):
                        "generationConfig": {"temperature": 0.4}}).encode()
     req = urllib.request.Request(url, data=body, method="POST", headers={
         "Content-Type": "application/json", "x-goog-api-key": key})
+    if GEMINI_OUT:
+        raise RuntimeError("Gemini failed: its free limit is used up for now (429), not asking again this run")
     waits = list(cfg.get("gemini_retry_waits", [15, 45]))
     while True:
         try:
@@ -148,11 +150,20 @@ def _ask_gemini(prompt, cfg):
             if busy and waits:
                 time.sleep(waits.pop(0))
                 continue
+            if getattr(exc, "code", None) == 429:
+                _GEMINI_429.append(1)
+                if len(_GEMINI_429) >= cfg.get("gemini_429_stop", 3):
+                    GEMINI_OUT.append(1)   # free limit used up: stop asking for this run
             raise RuntimeError(f"Gemini failed: {exc}") from exc
+    _GEMINI_429.clear()
     parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
     return "".join(p.get("text", "") for p in parts)
 
 
+# Set after Gemini answers 429 (too many requests) several times in a row: its free
+# limit is used up, so the rest of the run stops asking it.
+GEMINI_OUT = []
+_GEMINI_429 = []
 # Set once Claude refuses the sign-in, so the rest of the run stops asking it.
 _CLAUDE_REFUSED = []
 # Set once Claude says its usage limit is reached, so the rest of the run stops asking it.
