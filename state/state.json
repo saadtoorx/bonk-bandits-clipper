@@ -1,7 +1,7 @@
 {
   "claude_use": {
-    "day": "2026-12-20",
-    "streams": 3
+    "day": "2026-12-21",
+    "streams": 1
   },
   "runs": [
     {
@@ -63,6 +63,11 @@
       "at": "2026-12-21T07:25:18+00:00",
       "clips": 5,
       "streams": 0
+    },
+    {
+      "at": "2026-12-21T13:30:10+00:00",
+      "clips": 2,
+      "streams": 1
     }
   ],
   "streams": {
@@ -135,6 +140,17 @@
     },
     "twitch:2963674365": {
       "last_error": "command failed (1): yt-dlp\nERROR: [twitch:vod] 2963674365: You must be logged into an account that has access to this subscriber-only content. Use --cookies, --cookies-from-browser, --username and --p"
+    },
+    "twitch:2963885065": {
+      "last_error": "command failed (1): yt-dlp\nERROR: [twitch:vod] 2963885065: You must be logged into an account that has access to this subscriber-only content. Use --cookies, --cookies-from-browser, --username and --p"
+    },
+    "twitch:2964100631": {
+      "clips": 0,
+      "done_until": 28332,
+      "last_clipped": "2026-12-21T13:30:10+00:00",
+      "last_error": null,
+      "name": "mertabimula",
+      "title": "Drohnen rennen abschlie\u00dfen... PLATIN JAGEN\ud83d\udd25 | !sidejeans !elusa !more !sucuk !in"
     }
   },
   "viewer_clips": {
@@ -142,6 +158,8 @@
     "ColorfulTalentedChickpeaPanicBasket-iybEzIWowWqgsl-M": "2026-12-21T05:58:44+00:00",
     "FurryIntelligentCoffeeSeemsGood-Pd8SjCM8eOvDWw5b": "2026-12-21T06:00:34+00:00",
     "GrotesqueDependableCheetahHassaanChop-ppfp9I1nOygtA6Ql": "2026-12-21T05:57:15+00:00",
-    "ObliqueObliqueUdonFeelsBadMan--t2BNB7x2lSFQw6x": "2026-12-21T06:03:01+00:00"
+    "ObliqueObliqueUdonFeelsBadMan--t2BNB7x2lSFQw6x": "2026-12-21T06:03:01+00:00",
+    "ProudHomelyPuddingThunBeast-Tlz0y_17QJqsjJSt": "2026-12-21T12:50:17+00:00",
+    "WiseBlushingBisonPermaSmug-2H6-qNZ-uhhflT8S": "2026-12-21T12:57:16+00:00"
   }
 }
