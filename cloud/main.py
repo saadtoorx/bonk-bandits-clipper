@@ -28,7 +28,7 @@ os.environ.setdefault("GTA6_WATCHLIST", str(ROOT / "streamers.txt"))
 os.environ.setdefault("GTA6_HOME", str(Path(tempfile.gettempdir()) / "gta6-clips"))
 sys.path.insert(0, str(ROOT))
 
-from clipper import config, fetch, find, moments, render, scan  # noqa: E402
+from clipper import config, fetch, find, moments, render, scan, viewer_clips  # noqa: E402
 from clipper.util import Timer, hhmmss, log, minutes, probe, set_tag, slugify  # noqa: E402
 from cloud import gdrive  # noqa: E402
 
@@ -184,16 +184,20 @@ def clip(opts):
         save_state(state)
         return
 
+    total_clips = 0
+    if not opts.urls and "twitch_clips" in (cfg.get("sources") or []):
+        total_clips += viewer_run(cfg, state, drive, target)
+
     queue = [{"url": u} for u in opts.urls]
-    if not queue:
+    if not queue and cfg.get("streams_per_run", 0) > 0:
         log("finding GTA 6 streams...", "step")
         queue = find.find(cfg, limit=cfg["streams_per_run"] * 4)
         for i, s in enumerate(queue, 1):
             print(f"  {i}. {s['name'][:22]:22} {s['views']:>10,} · {s['title'][:60]} ({s['source']})")
-    if not queue:
+    if not queue and cfg.get("streams_per_run", 0) > 0:
         log("no GTA streams found right now (live lookup and streamers.txt)", "warn")
 
-    done, total_clips = 0, 0
+    done = 0
     for s in queue:
         if done >= cfg["streams_per_run"]:
             break
@@ -252,6 +256,66 @@ def clip(opts):
                                          "streams": done, "clips": total_clips})
     save_state(state)
     log(f"done: {total_clips} clip(s) from {done} stream(s) in {minutes(time.time() - started)}", "ok")
+
+
+def viewer_run(cfg, state, drive, target):
+    """The GTA moments Twitch viewers clipped most in the last day, made into Shorts."""
+    log("finding the GTA clips Twitch viewers made most in the last day...", "step")
+    seen = state.setdefault("viewer_clips", {})
+    cutoff = (now() - dt.timedelta(days=14)).isoformat()
+    for k in [k for k, v in seen.items() if v < cutoff]:
+        del seen[k]
+    try:
+        picks = viewer_clips.choose(viewer_clips.top_clips(cfg), cfg, seen)
+    except Exception as exc:  # Twitch changed something: carry on with streams
+        log(f"viewer clips skipped: {str(exc)[:200]}", "warn")
+        return 0
+    for i, c in enumerate(picks, 1):
+        b = c.get("broadcaster") or {}
+        print(f"  {i}. {(b.get('displayName') or b.get('login', ''))[:22]:22} "
+              f"{c.get('viewCount') or 0:>8,} views · {(c.get('title') or '')[:60]}")
+    if not picks:
+        log("no new viewer clips with enough views right now", "warn")
+        return 0
+    work = config.HOME / "work" / "viewer_clips"
+    outdir = config.HOME / "out" / "viewer_clips"
+    work.mkdir(parents=True, exist_ok=True)
+    outdir.mkdir(parents=True, exist_ok=True)
+    made = 0
+    for i, c in enumerate(picks, 1):
+        b = c.get("broadcaster") or {}
+        who = b.get("displayName") or b.get("login") or "Twitch"
+        set_tag(who)
+        try:
+            out = viewer_clips.make(c, i, work, outdir, cfg)
+        except Exception as exc:
+            log(f"viewer clip {c.get('slug')}: {str(exc)[:300]}", "err")
+            continue
+        finally:
+            set_tag("")
+        url = f"https://clips.twitch.tv/{c['slug']}"
+        meta = {"hook_text": out["hook_text"], "caption": out.get("caption") or "",
+                "hashtags": out.get("hashtags") or [], "score": out.get("score"),
+                "kind": out.get("kind"), "duration": out.get("duration"), "streamer": who,
+                "stream_title": c.get("title") or "", "stream_url": url,
+                "stream_at": "viewer clip", "picker": "viewer-clip",
+                "twitch_clip_views": c.get("viewCount"),
+                "made": now().isoformat(timespec="seconds")}
+        if drive:
+            name = f"{out.get('score') or 0} {who[:20]} - {clean_title(out['hook_text'])[:60]}.mp4"
+            tmp = outdir / name
+            (outdir / out["file"]).rename(tmp)
+            gdrive.upload(tmp, target, json.dumps(meta, ensure_ascii=False),
+                          {"score": meta["score"], "streamer": who[:40]})
+            tmp.unlink(missing_ok=True)
+            log(f"  saved to Drive: {name}", "ok")
+        seen[c["slug"]] = now().isoformat(timespec="seconds")
+        save_state(state)
+        made += 1
+    if drive:
+        shutil.rmtree(outdir, ignore_errors=True)
+    log(f"viewer clips: {made} Short(s) made from {len(picks)} pick(s)", "ok")
+    return made
 
 
 # ---------------------------------------------------------------- post
