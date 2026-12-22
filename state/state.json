@@ -1,6 +1,6 @@
 {
   "claude_use": {
-    "day": "2026-12-21",
+    "day": "2026-12-22",
     "streams": 1
   },
   "runs": [
@@ -67,6 +67,11 @@
     {
       "at": "2026-12-21T13:30:10+00:00",
       "clips": 2,
+      "streams": 1
+    },
+    {
+      "at": "2026-12-22T13:24:32+00:00",
+      "clips": 7,
       "streams": 1
     }
   ],
@@ -151,15 +156,32 @@
       "last_error": null,
       "name": "mertabimula",
       "title": "Drohnen rennen abschlie\u00dfen... PLATIN JAGEN\ud83d\udd25 | !sidejeans !elusa !more !sucuk !in"
+    },
+    "twitch:2964816417": {
+      "last_error": "command failed (1): yt-dlp\nERROR: [twitch:vod] 2964816417: You must be logged into an account that has access to this subscriber-only content. Use --cookies, --cookies-from-browser, --username and --p"
+    },
+    "twitch:2965086719": {
+      "clips": 1,
+      "done_until": 10300,
+      "last_clipped": "2026-12-22T13:24:32+00:00",
+      "last_error": null,
+      "name": "CreamTheRabbit",
+      "title": "OKAY I GET TO PLAY NOW GAMERS HEHEHEHEHE ft @datelbunboi mostly | !skinclub"
     }
   },
   "viewer_clips": {
+    "ArbitraryDiligentInternMoreCowbell-tFRIab2-MnEm9Z1T": "2026-12-22T12:48:29+00:00",
     "BumblingDarkBorkMrDestructoid-3rbZf63PnW-vUisS": "2026-12-21T06:05:30+00:00",
+    "CarefulBoredCormorantKappaClaus-T5yoZDg4Z9qrQoFW": "2026-12-22T12:58:26+00:00",
     "ColorfulTalentedChickpeaPanicBasket-iybEzIWowWqgsl-M": "2026-12-21T05:58:44+00:00",
     "FurryIntelligentCoffeeSeemsGood-Pd8SjCM8eOvDWw5b": "2026-12-21T06:00:34+00:00",
     "GrotesqueDependableCheetahHassaanChop-ppfp9I1nOygtA6Ql": "2026-12-21T05:57:15+00:00",
+    "InexpensiveSlipperyFlyDBstyle-ZWZgyuX9A9ezr7Xb": "2026-12-22T13:04:14+00:00",
+    "KawaiiSincereGoshawkWutFace-XX5zalhHKiGc9Jf3": "2026-12-22T12:52:06+00:00",
     "ObliqueObliqueUdonFeelsBadMan--t2BNB7x2lSFQw6x": "2026-12-21T06:03:01+00:00",
     "ProudHomelyPuddingThunBeast-Tlz0y_17QJqsjJSt": "2026-12-21T12:50:17+00:00",
+    "TenuousProtectiveTigerSwiftRage-Y9jY9J5OT2Isp0O0": "2026-12-22T12:45:17+00:00",
+    "TrappedCulturedDelicataSMOrc-Dhb2N_b1wZOzJQw5": "2026-12-22T12:37:49+00:00",
     "WiseBlushingBisonPermaSmug-2H6-qNZ-uhhflT8S": "2026-12-21T12:57:16+00:00"
   }
 }
