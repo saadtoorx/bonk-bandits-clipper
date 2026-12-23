@@ -1,6 +1,6 @@
 {
   "claude_use": {
-    "day": "2026-12-22",
+    "day": "2026-12-23",
     "streams": 1
   },
   "runs": [
@@ -71,6 +71,11 @@
     },
     {
       "at": "2026-12-22T13:24:32+00:00",
+      "clips": 7,
+      "streams": 1
+    },
+    {
+      "at": "2026-12-23T12:58:30+00:00",
       "clips": 7,
       "streams": 1
     }
@@ -167,21 +172,35 @@
       "last_error": null,
       "name": "CreamTheRabbit",
       "title": "OKAY I GET TO PLAY NOW GAMERS HEHEHEHEHE ft @datelbunboi mostly | !skinclub"
+    },
+    "twitch:2965961011": {
+      "clips": 1,
+      "done_until": 29882,
+      "last_clipped": "2026-12-23T12:58:30+00:00",
+      "last_error": null,
+      "name": "IlloJuan",
+      "title": "TEASER DEL DOCUMENTAL \ud83e\udd4a D\u00cdA 14 EN VICE CITY \ud83c\udf78 EL MEJOR ATRACO DEL JUEGO \ud83c\udfe7 PAPEL "
     }
   },
   "viewer_clips": {
+    "AlluringLivelyDragonfruitCclamChamp-o3rBz2DNt_OCT9V_": "2026-12-23T12:21:40+00:00",
     "ArbitraryDiligentInternMoreCowbell-tFRIab2-MnEm9Z1T": "2026-12-22T12:48:29+00:00",
     "BumblingDarkBorkMrDestructoid-3rbZf63PnW-vUisS": "2026-12-21T06:05:30+00:00",
     "CarefulBoredCormorantKappaClaus-T5yoZDg4Z9qrQoFW": "2026-12-22T12:58:26+00:00",
     "ColorfulTalentedChickpeaPanicBasket-iybEzIWowWqgsl-M": "2026-12-21T05:58:44+00:00",
+    "CrypticHandsomeLlamaPeteZarollTie-1eZnC98bIxcUAYmI": "2026-12-23T12:14:48+00:00",
     "FurryIntelligentCoffeeSeemsGood-Pd8SjCM8eOvDWw5b": "2026-12-21T06:00:34+00:00",
     "GrotesqueDependableCheetahHassaanChop-ppfp9I1nOygtA6Ql": "2026-12-21T05:57:15+00:00",
+    "HomelyAuspiciousKuduSeemsGood-tEQWl6U_QVdgopQ-": "2026-12-23T12:19:25+00:00",
     "InexpensiveSlipperyFlyDBstyle-ZWZgyuX9A9ezr7Xb": "2026-12-22T13:04:14+00:00",
     "KawaiiSincereGoshawkWutFace-XX5zalhHKiGc9Jf3": "2026-12-22T12:52:06+00:00",
+    "LazyDeliciousCoyoteFunRun-laTqtuxr3e7T_c2g": "2026-12-23T12:10:35+00:00",
     "ObliqueObliqueUdonFeelsBadMan--t2BNB7x2lSFQw6x": "2026-12-21T06:03:01+00:00",
     "ProudHomelyPuddingThunBeast-Tlz0y_17QJqsjJSt": "2026-12-21T12:50:17+00:00",
+    "SmilingIntelligentChickpeaAMPTropPunch-3h2Gz6EVQ0rOU7NS": "2026-12-23T12:31:25+00:00",
     "TenuousProtectiveTigerSwiftRage-Y9jY9J5OT2Isp0O0": "2026-12-22T12:45:17+00:00",
     "TrappedCulturedDelicataSMOrc-Dhb2N_b1wZOzJQw5": "2026-12-22T12:37:49+00:00",
+    "TsundereUnsightlyHerringTheRinger-e5E9RaT_GFyo9fx0": "2026-12-23T12:26:49+00:00",
     "WiseBlushingBisonPermaSmug-2H6-qNZ-uhhflT8S": "2026-12-21T12:57:16+00:00"
   }
 }
