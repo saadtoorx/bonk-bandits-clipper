@@ -18,7 +18,10 @@ DEFAULTS = {
     "saved_max_streams": 6,          # saved-stream lookup: at most this many finished streams
     "saved_min_views": 300,          # saved-stream lookup: skip saved streams with fewer views
     "viewer_clips_per_run": 6,       # viewer clips: Shorts made per run from Twitch viewers' clips
-    "viewer_clips_min_views": 500,   # viewer clips: skip Twitch clips with fewer views
+    "viewer_clips_min_views": 800,   # viewer clips: skip Twitch clips with fewer views
+    "viewer_clips_min_score": 70,    # viewer clips: skip when Gemini scores it lower
+    "viewer_clips_period": "LAST_WEEK",  # viewer clips: LAST_DAY or LAST_WEEK
+    "languages": ["en", "hi"],       # only clip streamers speaking these (en = English, hi = Hindi)
     "viewer_clips_per_streamer": 2,  # viewer clips: at most this many per streamer per run
     "viewer_clips_min_seconds": 10,  # viewer clips: skip clips shorter than this
     "min_vod_minutes": 30,           # Twitch: skip saved GTA streams shorter than this

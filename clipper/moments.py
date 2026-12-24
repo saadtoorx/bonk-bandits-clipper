@@ -39,7 +39,9 @@ Find the {want} STRONGEST standalone clips in this excerpt. What wins for GTA 6:
 
 A clip works when it opens on the hook (never on "uh so yeah"), makes sense with zero \
 context, and pays off before it ends. Reject: menus, loading, reading donations, \
-sponsor reads, quiet stretches, anything whose payoff is outside this excerpt.
+sponsor reads, quiet stretches, anything whose payoff is outside this excerpt, and \
+anything with nudity, sexual content, strip clubs or sexual jokes. Write hook_text and \
+caption in English, or in Roman Hindi (Latin letters) for a Hindi stream, never another script.
 
 Rules:
 - start and end are seconds inside {lo:.0f}-{hi:.0f}, {min_d}-{max_d} s long, no overlaps.
@@ -72,7 +74,9 @@ The stream is by {streamer}, titled "{title}". The game is GTA 6 (Grand Theft Au
 Another model read the whole stream and shortlisted the {n} candidate moments below. \
 Each has its transcript from a little before to a little after (seconds), with markers: \
 [LOUD +NdB] = the audio jumped (yelling, hype), [CHAT xN] = chat moved N times faster than usual. \
-Loud game sounds are not reactions.
+Loud game sounds are not reactions. Never keep a moment with nudity, sexual content, \
+strip clubs or sexual jokes. Write hook_text and caption in English, or in Roman Hindi \
+(Latin letters) for a Hindi stream.
 
 Pick at most {want} that would really stop someone scrolling: a genuine peak (first \
 reaction to GTA 6, a crazy discovery, losing it, a funny fail, a strong take) that makes \

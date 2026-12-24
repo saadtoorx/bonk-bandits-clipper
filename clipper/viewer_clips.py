@@ -10,7 +10,15 @@ import json
 import re
 import urllib.request
 
-from . import render, scan
+
+class Skip(Exception):
+    """Not made. remember=True: never try this clip again; False: try again next run."""
+
+    def __init__(self, why, remember=True):
+        super().__init__(why)
+        self.remember = remember
+
+from . import render, safety, scan
 from .find import TWITCH_GQL, TWITCH_WEB_CLIENT
 from .util import log, pcm, probe, run, slugify
 
@@ -22,7 +30,7 @@ Transcript of the clip (seconds from its start):
 {transcript}
 
 Return ONLY a JSON array with one object, no prose:
-[{{"start": 0.0, "end": {dur:.1f}, "kind": "reaction",
+[{{"keep": true, "start": 0.0, "end": {dur:.1f}, "kind": "reaction",
   "hook_text": "XQC finds the GTA 6 SECRET room 😭",
   "caption": "a post caption that drives comments, under 150 chars",
   "hashtags": ["#gta6", "#gtavi", "#{tag}"], "score": 80,
@@ -31,16 +39,16 @@ Return ONLY a JSON array with one object, no prose:
 start/end: trim dead air at the start or end, keep the payoff, {min_d}-{max_d} s if the \
 clip allows (never longer than {dur:.1f}). kind is one of first_reaction, discovery, \
 reaction, funny, take. hook_text: 4-12 words, casual, name the streamer, CAPITALISE the 2-3 \
-words carrying the drama, tease the payoff, a 😭 or 💀 only when it's funny. Write it in \
-English even if the stream isn't. score 1-100: how well it will hold attention as a Short."""
+words carrying the drama, tease the payoff, a 😭 or 💀 only when it's funny. Write \
+hook_text and caption in English, or in Roman Hindi (Hindi in Latin letters, like "bhai \
+ye kya ho gaya") if the clip is Hindi; never in Devanagari or any other script. score 1-100: how well it will hold attention as a Short; be harsh.
+keep: false if the clip is not in English or Hindi, has nudity, sexual content, strip clubs or \
+sexual jokes, or has no real payoff (nothing happens, an inside joke, a menu, chat \
+reading, someone just talking). Only true when a stranger scrolling Shorts would stop."""
 
 
-def top_clips(cfg):
-    """Most-viewed GTA clips on Twitch from the last day, biggest first."""
-    q = ('query($name: String!, $n: Int!) { game(name: $name) { clips(first: $n, '
-         'criteria: {period: LAST_DAY, sort: VIEWS_DESC}) { edges { node { slug title '
-         'viewCount durationSeconds broadcaster { login displayName } } } } } }')
-    body = json.dumps({"query": q, "variables": {"name": cfg["game"], "n": 50}}).encode()
+def _gql(q, variables):
+    body = json.dumps({"query": q, "variables": variables}).encode()
     req = urllib.request.Request(TWITCH_GQL, data=body, method="POST", headers={
         "Client-Id": TWITCH_WEB_CLIENT, "Content-Type": "application/json",
         "User-Agent": "Mozilla/5.0"})
@@ -48,21 +56,62 @@ def top_clips(cfg):
         data = json.loads(resp.read().decode())
     if data.get("errors"):
         raise RuntimeError(str(data["errors"][0].get("message"))[:160])
-    game = (data.get("data") or {}).get("game")
+    return data.get("data") or {}
+
+
+def top_clips(cfg):
+    """Most-viewed GTA clips on Twitch from the chosen period, biggest first, with each
+    streamer's channel language where Twitch gives it."""
+    period = cfg.get("viewer_clips_period", "LAST_WEEK")
+    out = {}
+    for lang_field in (" broadcastSettings { language }", ""):
+        q = ('query($name: String!, $n: Int!) { game(name: $name) { clips(first: $n, '
+             f'criteria: {{period: {period}, sort: VIEWS_DESC}}) {{ edges {{ node {{ slug title '
+             f'viewCount durationSeconds language broadcaster {{ login displayName{lang_field} }} }} }} }} }} }}')
+        try:
+            data = _gql(q, {"name": cfg["game"], "n": 100})
+            break
+        except RuntimeError as exc:
+            if "language" not in str(exc) and "broadcastSettings" not in str(exc):
+                raise
+            q = q.replace(" language broadcaster", " broadcaster")
+            try:
+                data = _gql(q, {"name": cfg["game"], "n": 100})
+                break
+            except RuntimeError as exc2:
+                if "broadcastSettings" not in str(exc2) or not lang_field:
+                    raise
+    game = data.get("game")
     if not game:
         raise RuntimeError(f"no Twitch category called '{cfg['game']}'")
-    return [e.get("node") or {} for e in ((game.get("clips") or {}).get("edges") or [])]
+    for e in ((game.get("clips") or {}).get("edges") or []):
+        n = e.get("node") or {}
+        b = n.get("broadcaster") or {}
+        n["_lang"] = n.get("language") or ((b.get("broadcastSettings") or {}).get("language"))
+        out[n.get("slug")] = n
+    return sorted(out.values(), key=lambda c: -(c.get("viewCount") or 0))
 
 
 def choose(clips, cfg, seen):
     """Skip clips already made, too short or too small; at most N per streamer."""
-    per, out = {}, []
+    per, out, why = {}, [], {}
+
+    def no(reason):
+        why[reason] = why.get(reason, 0) + 1
+
     for c in clips:
         b = c.get("broadcaster") or {}
         login = (b.get("login") or "").lower()
         if not c.get("slug") or not login or c["slug"] in seen:
             continue
         if (c.get("viewCount") or 0) < cfg.get("viewer_clips_min_views", 500):
+            no(f"under {cfg.get('viewer_clips_min_views', 500):,} views")
+            continue
+        if not safety.allowed(c.get("_lang"), cfg):
+            no("not English or Hindi")
+            continue
+        if safety.unsafe(c.get("title")):
+            no("title not clean")
             continue
         if (c.get("durationSeconds") or 0) < cfg.get("viewer_clips_min_seconds", 10):
             continue
@@ -72,6 +121,8 @@ def choose(clips, cfg, seen):
         out.append(c)
         if len(out) >= cfg.get("viewer_clips_per_run", 6):
             break
+    if why:
+        log("viewer clips left out: " + ", ".join(f"{n} {r}" for r, n in why.items()), "info")
     return out
 
 
@@ -99,12 +150,18 @@ def _hook(c, words, dur, cfg):
         min_d=cfg["min_duration"], max_d=cfg["max_duration"])
     try:
         got = moments._parse(moments._ask_gemini(prompt, cfg))
-    except Exception as exc:  # Gemini busy or out: the viewer's title still works
-        log(f"  Gemini hook skipped ({str(exc)[:120]}); using the clip's own title", "warn")
-        return base
+    except Exception as exc:  # Gemini busy or out: try this clip again next run
+        raise Skip(f"Gemini couldn't judge it ({str(exc)[:100]})", remember=False) from exc
     if not got:
-        return base
+        raise Skip("Gemini's answer wasn't readable", remember=False)
     g = got[0]
+    if g.get("keep") is False:
+        raise Skip(f"Gemini says skip: {str(g.get('reason') or '')[:120]}")
+    try:
+        if int(g.get("score") or 0) < cfg.get("viewer_clips_min_score", 70):
+            raise Skip(f"Gemini scored it {g.get('score')}, under {cfg.get('viewer_clips_min_score', 70)}")
+    except (TypeError, ValueError):
+        pass
     try:
         start = min(max(float(g.get("start", 0.0)), 0.0), max(0.0, dur - 5))
         end = min(max(float(g.get("end", dur)), start + 5), dur)
@@ -128,10 +185,21 @@ def make(c, index, workdir, outdir, cfg):
         raise RuntimeError("the clip has no picture")
     dur = float(info["duration"] or c.get("durationSeconds") or 0)
     words, lang = scan.words_from(cfg["caption_model"], pcm(src, 16000), None)
-    m = _hook(c, words, dur, cfg)
+    said = " ".join(w["w"] for w in words)
+    if words and not safety.allowed(lang, cfg):
+        raise Skip(f"speech is in '{lang}', not English or Hindi")
+    bad = safety.unsafe(said)
+    if bad:
+        raise Skip(f"transcript has '{bad}'")
+    m = _hook(c, safety.romanize_words(words, lang), dur, cfg)
+    for k in ("hook_text", "caption"):
+        m[k] = safety.roman_hindi(m.get(k) or "")
+    bad = safety.unsafe(m.get("hook_text"), m.get("caption"))
+    if bad:
+        raise Skip(f"hook or caption has '{bad}'")
     start, end = m["start"], m["end"]
     words = [dict(w, s=round(w["s"] - start, 2), e=round(w["e"] - start, 2))
-             for w in words if start <= w["s"] < end]
+             for w in safety.romanize_words(words, lang) if start <= w["s"] < end]
     name = f"{index:02d}_{slugify(m.get('hook_text') or c['slug'])}"
     from . import layout
     p = {"index": index, "name": name, "moment": m, "part": src, "info": info,

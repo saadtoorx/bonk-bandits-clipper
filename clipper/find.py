@@ -399,6 +399,9 @@ def find(cfg, limit=5):
         if not s.get("game_ok") and not any(
                 w.lower() in s["title"].lower() for w in cfg["title_words"]):
             continue
+        from . import safety
+        if safety.unsafe(s.get("title")) or not safety.allowed(s.get("language"), cfg):
+            continue
         key = s["name"].lower()
         if key not in best or s["views"] > best[key]["views"]:
             best[key] = s

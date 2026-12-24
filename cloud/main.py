@@ -28,8 +28,9 @@ os.environ.setdefault("GTA6_WATCHLIST", str(ROOT / "streamers.txt"))
 os.environ.setdefault("GTA6_HOME", str(Path(tempfile.gettempdir()) / "gta6-clips"))
 sys.path.insert(0, str(ROOT))
 
-from clipper import config, fetch, find, moments, render, scan, viewer_clips  # noqa: E402
+from clipper import config, fetch, find, moments, render, safety, scan, viewer_clips  # noqa: E402
 from clipper.util import Timer, hhmmss, log, minutes, probe, set_tag, slugify  # noqa: E402
+from clipper.util import pcm as scan_pcm  # noqa: E402
 from cloud import gdrive  # noqa: E402
 
 STATE = ROOT / "state" / "state.json"
@@ -102,6 +103,12 @@ def one_stream(url, cfg, done_until):
     # it gets clipped on a later run, once it has ended.
     if info.get("is_live") or info.get("live_status") == "is_live":
         raise Skip("still live, will clip it after the stream ends")
+    bad = safety.unsafe(info.get("title"))
+    if bad:
+        raise Skip(f"title has '{bad}'")
+    if info.get("duration") and done_until and \
+            info["duration"] - float(done_until) < cfg["min_new_minutes"] * 60:
+        raise Skip(f"only {minutes(info['duration'] - float(done_until))} new since last run")
     longest = float(cfg["max_stream_hours"]) * 3600
     if (info.get("duration") or 0) > longest:
         raise Skip(f"{minutes(info['duration'])} long, over max_stream_hours ({cfg['max_stream_hours']} h)")
@@ -116,6 +123,14 @@ def one_stream(url, cfg, done_until):
     if hi - lo < cfg["min_new_minutes"] * 60:
         audio.unlink(missing_ok=True)
         raise Skip(f"only {minutes(hi - lo)} new since last run")
+    sample = min(lo + 600, max(lo, hi - 120))
+    try:
+        _, lang = scan.words_from("tiny", scan_pcm(audio, sample, 120), None)
+    except Exception:
+        lang = None
+    if not safety.allowed(lang, cfg):
+        audio.unlink(missing_ok=True)
+        raise Skip(f"speech is in '{lang}', not English or Hindi")
     log(f"{info['title'][:70]} · clipping {hhmmss(lo)}-{hhmmss(hi)} of {minutes(length)}", "ok")
     pick_dir = work / f"part_{int(lo)}_{int(hi)}"
     pick_dir.mkdir(exist_ok=True)
@@ -138,6 +153,10 @@ def one_stream(url, cfg, done_until):
     if len(kept) < len(picked):
         log(f"{len(picked) - len(kept)} pick(s) dropped: score under {cfg['min_score']}", "info")
     picked = kept
+    clean = [m for m in picked if not safety.unsafe(m.get("hook_text"), m.get("caption"), m.get("title"))]
+    if len(clean) < len(picked):
+        log(f"{len(picked) - len(clean)} pick(s) dropped: not clean", "info")
+    picked = clean
 
     outdir = config.HOME / "out" / f"{slugify(info['name'], 24)}__{int(lo)}"
     outdir.mkdir(parents=True, exist_ok=True)
@@ -291,6 +310,11 @@ def viewer_run(cfg, state, drive, target):
         set_tag(who)
         try:
             out = viewer_clips.make(c, i, work, outdir, cfg)
+        except viewer_clips.Skip as exc:
+            log(f"{who}: skipped, {exc}", "info")
+            if exc.remember:
+                seen[c["slug"]] = now().isoformat(timespec="seconds")
+            continue
         except Exception as exc:
             log(f"viewer clip {c.get('slug')}: {str(exc)[:300]}", "err")
             continue
