@@ -56,6 +56,8 @@ def save_state(state):
 
 
 def stream_key(url):
+    if fetch.is_local(url):
+        return "drive:" + slugify(Path(url).stem, 40)
     m = re.search(r"twitch\.tv/videos/(\d+)", url)
     if m:
         return f"twitch:{m.group(1)}"
@@ -90,7 +92,7 @@ def note_claude(state, before):
         state["claude_use"] = {"day": now().date().isoformat(), "streams": claude_today(state) + asked}
 
 
-def one_stream(url, cfg, done_until):
+def one_stream(url, cfg, done_until, from_start=False):
     """Your skill's one_stream(), but it only clips the part of the stream not clipped yet."""
     timer = Timer()
     args = fetch.base_args(url)
@@ -118,8 +120,12 @@ def one_stream(url, cfg, done_until):
         except subprocess.TimeoutExpired:
             raise Skip(f"audio download took over {cfg['audio_timeout_minutes']} min, skipped this run")
     length = probe(audio)["duration"]
-    lo = max(float(done_until or 0), length - cfg["max_hours_per_stream"] * 3600, 0.0)
-    hi = length
+    if from_start:   # your own files: from the start, up to max_hours_per_stream a run
+        lo = float(done_until or 0)
+        hi = min(length, lo + cfg["max_hours_per_stream"] * 3600)
+    else:
+        lo = max(float(done_until or 0), length - cfg["max_hours_per_stream"] * 3600, 0.0)
+        hi = length
     if hi - lo < cfg["min_new_minutes"] * 60:
         audio.unlink(missing_ok=True)
         raise Skip(f"only {minutes(hi - lo)} new since last run")
@@ -204,6 +210,8 @@ def clip(opts):
         return
 
     total_clips = 0
+    if not opts.urls and drive:
+        total_clips += raw_run(cfg, state, drive, target)
     if not opts.urls and "twitch_clips" in (cfg.get("sources") or []):
         total_clips += viewer_run(cfg, state, drive, target)
 
@@ -278,6 +286,110 @@ def clip(opts):
                                          "streams": done, "clips": total_clips})
     save_state(state)
     log(f"done: {total_clips} clip(s) from {done} stream(s) in {minutes(time.time() - started)}", "ok")
+
+
+VIDEO_EXT = (".mp4", ".mkv", ".mov", ".webm", ".ts", ".flv", ".m4v", ".avi")
+
+
+def raw_run(cfg, state, drive, target):
+    """Streams you put in Drive's "0 Raw streams" folder, oldest first, one per run.
+    Each run clips the next max_hours_per_stream of a stream; once the whole stream has
+    been gone through, it goes to Drive's trash (Drive empties trash after 30 days)."""
+    good, _ = gdrive.can_read_yours()
+    if not good:
+        log("\"0 Raw streams\" can't be read yet: the Drive key only sees the clipper's own "
+            "files. Make a new Drive key with the full Drive permission (SETUP.md step 3b).", "warn")
+        return 0
+    files = [f for f in gdrive.list_folder(drive["raw"])
+             if f.get("name", "").lower().endswith(VIDEO_EXT) or
+             (f.get("mimeType") or "").startswith("video/")]
+    if not files:
+        log("no streams waiting in \"0 Raw streams\"", "info")
+        return 0
+    files.sort(key=lambda f: f.get("createdTime", ""))
+    raw_state = state.setdefault("raw", {})
+    made_total, done_streams = 0, 0
+    for f in files:
+        if done_streams >= cfg.get("raw_streams_per_run", 1):
+            break
+        if (raw_state.get(f["id"]) or {}).get("skipped") or \
+                (raw_state.get(f["id"]) or {}).get("finished"):
+            continue
+        if moments.GEMINI_OUT:
+            break
+        mem = raw_state.get(f["id"], {})
+        size_gb = int(f.get("size") or 0) / 1e9
+        free_gb = shutil.disk_usage(config.HOME.parent if config.HOME.parent.exists() else "/").free / 1e9
+        if size_gb > free_gb - 4:
+            log(f"{f['name']}: {size_gb:.1f} GB is too big for the free disk here "
+                f"({free_gb:.0f} GB); skipped", "warn")
+            continue
+        work = config.HOME / "raw"
+        work.mkdir(parents=True, exist_ok=True)
+        local = work / re.sub(r"[^\w .()\-]", "_", f["name"])
+        log(f"your stream {f['name']} ({size_gb:.1f} GB): downloading from Drive...", "step")
+        try:
+            gdrive.download(f["id"], local)
+            info, made, outdir, lo, hi = one_stream(str(local), cfg, mem.get("done_until"),
+                                                    from_start=True)
+        except Skip as exc:
+            log(f"{f['name']}: skipped, {exc}", "info")
+            local.unlink(missing_ok=True)
+            if "new since last run" in str(exc) and mem.get("done_until"):
+                _raw_done(f, drive, raw_state, f"{mem.get('clips', 0)} clip(s)")
+                save_state(state)
+            elif "not English" in str(exc) or "title has" in str(exc):
+                # left in the folder for you; not tried again
+                raw_state[f["id"]] = dict(mem, skipped=str(exc)[:120], name=f["name"])
+                save_state(state)
+            continue
+        except Exception as exc:
+            log(f"{f['name']}: {str(exc)[:300]}", "err")
+            local.unlink(missing_ok=True)
+            mem["last_error"] = str(exc)[:200]
+            raw_state[f["id"]] = mem
+            continue
+        local.unlink(missing_ok=True)
+        done_streams += 1
+        for c in made:
+            meta = {"hook_text": c["hook_text"], "caption": c.get("caption") or "",
+                    "hashtags": c.get("hashtags") or [], "score": c.get("score"),
+                    "kind": c.get("kind"), "duration": c.get("duration"),
+                    "streamer": info["name"], "stream_title": info["title"],
+                    "stream_url": "Drive: 0 Raw streams/" + f["name"],
+                    "stream_at": hhmmss(c["stream_start"]), "picker": c.get("picker"),
+                    "made": now().isoformat(timespec="seconds")}
+            name = f"{c.get('score') or 0} {info['name'][:20]} - {clean_title(c['hook_text'])[:60]}.mp4"
+            tmp = outdir / name
+            (outdir / c["file"]).rename(tmp)
+            gdrive.upload(tmp, target, json.dumps(meta, ensure_ascii=False),
+                          {"score": meta["score"], "streamer": info["name"][:40]})
+            tmp.unlink(missing_ok=True)
+            log(f"  saved to Drive: {name}", "ok")
+            made_total += 1
+        shutil.rmtree(outdir, ignore_errors=True)
+        mem.update(done_until=round(hi), name=f["name"], clips=mem.get("clips", 0) + len(made),
+                   last_error=None)
+        raw_state[f["id"]] = mem
+        if hi >= info["duration"] - 60:
+            _raw_done(f, drive, raw_state, f"{mem['clips']} clip(s)")
+        else:
+            log(f"  {f['name']}: clipped up to {hhmmss(hi)} of {hhmmss(info['duration'])}; "
+                "the rest next run", "info")
+        save_state(state)
+    return made_total
+
+
+def _raw_done(f, drive, raw_state, note):
+    """The whole stream has been gone through: send it to Drive's trash."""
+    try:
+        gdrive.trash(f["id"])
+        log(f"  {f['name']}: whole stream checked ({note}); moved to Drive's trash", "ok")
+        raw_state.pop(f["id"], None)
+    except Exception as exc:  # the key may read but not trash: remember it instead
+        raw_state[f["id"]] = dict(raw_state.get(f["id"], {}), finished=True, note=note)
+        log(f"  {f['name']}: whole stream checked ({note}) but couldn't be trashed: "
+            f"{str(exc)[:120]}", "warn")
 
 
 def viewer_run(cfg, state, drive, target):
@@ -490,6 +602,11 @@ def check(opts):
                 line(True, f"Drive token{which('drive')}: folders ready under '{cfg['drive_root']}' "
                            f"({len(gdrive.list_folder(f['review']))} to review, "
                            f"{len(gdrive.list_folder(f['approved']))} approved)")
+                yours, _ = gdrive.can_read_yours()
+                line(yours, "Drive token can read '0 Raw streams' (your own uploads)" if yours else
+                     "Drive token can't see files you upload to '0 Raw streams' yet: make "
+                     "GOOGLE_REFRESH_TOKEN_DRIVE again with https://www.googleapis.com/auth/drive "
+                     "(SETUP.md step 3b)")
         except BaseException as exc:
             line(False, f"Drive token{which('drive')}: {str(exc)[:200]}")
     else:

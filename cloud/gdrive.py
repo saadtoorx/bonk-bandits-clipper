@@ -57,6 +57,7 @@ def folders(cfg):
     out = {"root": root}
     for key in ("review", "approved", "scheduled", "studio"):
         out[key] = find_or_make_folder(names[key], root)
+    out["raw"] = find_or_make_folder(names.get("raw", "0 Raw streams"), root)
     return out
 
 
@@ -82,7 +83,7 @@ def list_folder(folder_id):
     files, token = [], None
     while True:
         params = {"q": f"'{folder_id}' in parents and trashed=false and mimeType!='{FOLDER}'",
-                  "fields": "nextPageToken,files(id,name,description,createdTime,appProperties,size)",
+                  "fields": "nextPageToken,files(id,name,description,createdTime,appProperties,size,mimeType)",
                   "pageSize": 200, "orderBy": "createdTime desc"}
         if token:
             params["pageToken"] = token
@@ -137,6 +138,13 @@ SCOPE_FULL = "https://www.googleapis.com/auth/drive"
 
 def env_ok():
     return has_token("drive")
+
+
+def can_read_yours():
+    """True if the Drive token can see files you put in Drive yourself (needed for the
+    "0 Raw streams" folder). drive.file alone only sees the clipper's own files."""
+    have = _scopes("drive")
+    return bool(have & {SCOPE_FULL, "https://www.googleapis.com/auth/drive.readonly"}), have
 
 
 def scope_ok():

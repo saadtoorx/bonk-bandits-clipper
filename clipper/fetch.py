@@ -27,8 +27,24 @@ def base_args(url, cookies=None):
     return args
 
 
+def is_local(url):
+    return not str(url).startswith(("http://", "https://")) and Path(url).exists()
+
+
+def _local_info(path):
+    from .util import probe
+    p = Path(path)
+    stem = p.stem
+    name, title = (stem.split(" - ", 1) + [""])[:2] if " - " in stem else ("stream", stem)
+    return {"id": stem, "title": title or stem, "channel": name.strip(), "uploader": name.strip(),
+            "duration": probe(p)["duration"], "live_status": "was_live", "is_live": False,
+            "webpage_url": str(p), "extractor_key": "local", "name": name.strip() or "stream"}
+
+
 def info(url, args, workdir):
     """Stream metadata (title, channel, length, live status). Cached."""
+    if is_local(url):
+        return _local_info(url)
     cache = workdir / "info.json"
     if cache.exists():
         return json.loads(cache.read_text())
@@ -46,6 +62,13 @@ def info(url, args, workdir):
 def audio(url, args, workdir, timeout=7200):
     """The whole stream's audio. Reused if already downloaded. (Always the full audio:
     YouTube throttles partial downloads, so a slice is slower than the whole thing.)"""
+    if is_local(url):
+        dest = workdir / "audio.m4a"
+        if not dest.exists():
+            log("taking the stream's audio out of your file...", "step")
+            run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-i", str(url), "-vn", "-ac", "1",
+                 "-c:a", "aac", "-b:a", "96k", str(dest)], timeout=timeout)
+        return dest
     done = [p for p in workdir.glob("audio.*") if not p.name.endswith((".part", ".ytdl"))]
     if done:
         log(f"reusing downloaded audio ({done[0].stat().st_size / 1e6:.0f} MB)", "ok")
@@ -67,6 +90,14 @@ def section(url, args, start, end, dest, cfg):
     h = cfg["max_height"]
     for leftover in glob.glob(str(dest) + "*"):
         Path(leftover).unlink(missing_ok=True)
+    if is_local(url):
+        run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-ss", f"{max(0.0, start):.2f}",
+             "-i", str(url), "-t", f"{end - max(0.0, start):.2f}",
+             "-vf", f"scale=-2:'min(ih,{h})'", "-c:v", "libx264", "-preset", "veryfast",
+             "-crf", "18", "-c:a", "aac", "-b:a", "192k", str(dest)], timeout=1800)
+        if not dest.exists():
+            raise RuntimeError(f"couldn't cut {start:.0f}-{end:.0f}s out of your file")
+        return dest
     run([
         "yt-dlp", "--no-playlist",
         "-f", f"bv*[height<={h}]+ba/b[height<={h}]/bv*+ba/b",

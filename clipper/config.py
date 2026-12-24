@@ -119,7 +119,9 @@ CLOUD_DEFAULTS = {
     "auto_approve": False,
     "drive_root": "Bonk Bandits Clips",
     "drive_folders": {"review": "1 To review", "approved": "2 Approved",
-                      "scheduled": "3 Scheduled", "studio": "4 Upload in Studio"},
+                      "scheduled": "3 Scheduled", "studio": "4 Upload in Studio",
+                      "raw": "0 Raw streams"},
+    "raw_streams_per_run": 1,        # your own streams in "0 Raw streams" clipped per run
     "poster": "youtube",
     "posts_per_day": 4,
     "post_times_utc": ["14:00", "17:00", "20:00", "23:00"],

@@ -140,3 +140,21 @@ shouldn't need this. If the Studio list keeps saying a video was kept private:
 3. Answer that it is for your own channel, with no users other than you. Attach a short screen recording
    of the Drive folders and a finished Short if the form asks to see the app.
 4. Google replies by email to the gaming account; it can take weeks. Keep using the Studio list until then.
+
+
+## Step 3b: let the clipper read your own streams ("0 Raw streams")
+
+The first Drive key (drive.file) only sees files the clipper made. To clip streams you
+download yourself, make the Drive key again with the full Drive permission:
+
+1. Open the OAuth Playground the same way as step 3, signed in as your main gaming Gmail.
+2. In **Step 1** paste `https://www.googleapis.com/auth/drive` → **Authorize APIs** → allow.
+3. **Exchange authorization code for tokens**, copy the **Refresh token**.
+4. GitHub repo → Settings → Secrets and variables → Actions → **GOOGLE_REFRESH_TOKEN_DRIVE**
+   → Update → paste → Save.
+5. Actions → **Check setup** → Run workflow: the line about '0 Raw streams' should be ✓.
+
+Then drop a stream in Drive → **Bonk Bandits Clips / 0 Raw streams**. Name it
+`Streamer name - stream title.mp4` so the Shorts name the right streamer. Each run clips
+up to 4 hours of one stream; once the whole stream is done it goes to Drive's trash.
+Keep files under about 10 GB (the free GitHub computer has limited disk).
