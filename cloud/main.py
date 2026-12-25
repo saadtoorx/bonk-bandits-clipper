@@ -829,6 +829,16 @@ def rerender(opts):
                 gdrive.trash(x["id"])
                 log(f"moved to Drive's trash: {x['name']}", "ok")
     raw = {x["name"]: x for x in gdrive.list_folder(drive["raw"])}
+    if opts.jobs.startswith("approve|"):
+        # approve|words;words : move those Shorts from "1 To review" to "2 Approved"
+        for words in [w.strip() for w in opts.jobs[8:].split(";") if w.strip()]:
+            hits = [x for x in review if words.lower() in x.get("name", "").lower()]
+            if len(hits) != 1:
+                log(f"'{words}': {len(hits)} Shorts match in \"1 To review\", none moved", "err")
+                continue
+            gdrive.move(hits[0]["id"], drive["approved"], drive["review"])
+            log(f"moved to \"2 Approved\": {hits[0]['name']}", "ok")
+        return
     if opts.jobs.startswith("inspect|"):
         _inspect(opts.jobs, raw, config.HOME / "rerender")
         return

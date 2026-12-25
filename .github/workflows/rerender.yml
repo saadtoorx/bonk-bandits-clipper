@@ -44,7 +44,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: Install ffmpeg and fonts
-        if: inputs.jobs != 'preview'
+        if: (inputs.jobs != 'preview' && !startsWith(inputs.jobs, 'approve|'))
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-liberation fonts-noto-color-emoji
@@ -62,10 +62,12 @@ jobs:
             "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx" || true
       - if: inputs.jobs == 'preview'
         run: python -m cloud.main preview
-      - if: inputs.jobs != 'preview'
+      - if: startsWith(inputs.jobs, 'approve|')
+        run: python -m cloud.main rerender --jobs "$IN_JOBS"
+      - if: (inputs.jobs != 'preview' && !startsWith(inputs.jobs, 'approve|'))
         run: FRAMES_DIR="$RUNNER_TEMP/frames" python -m cloud.main rerender --jobs "$IN_JOBS" --trash "$IN_TRASH" --layout "$IN_LAYOUT"
       - uses: actions/upload-artifact@v4
-        if: always() && inputs.jobs != 'preview'
+        if: always() && (inputs.jobs != 'preview' && !startsWith(inputs.jobs, 'approve|'))
         with:
           name: frames
           path: ${{ runner.temp }}/frames
