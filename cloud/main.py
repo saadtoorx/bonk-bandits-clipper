@@ -214,6 +214,13 @@ def clip(opts):
     total_clips = 0
     if not opts.urls and drive:
         total_clips += raw_run(cfg, state, drive, target)
+    if not opts.urls and cfg.get("raw_only"):
+        log("raw_only is on: only your streams in \"0 Raw streams\" are clipped, no Twitch", "info")
+        state.setdefault("runs", []).append({"at": now().isoformat(timespec="seconds"),
+                                             "streams": 0, "clips": total_clips, "note": "raw only"})
+        save_state(state)
+        log(f"done: {total_clips} clip(s) from your streams in {minutes(time.time() - started)}", "ok")
+        return
     if not opts.urls and "twitch_clips" in (cfg.get("sources") or []):
         total_clips += viewer_run(cfg, state, drive, target)
 

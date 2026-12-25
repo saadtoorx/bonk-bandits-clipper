@@ -8,6 +8,8 @@
   "live_max_streamers": 8,
   "saved_max_streams": 6,
   "saved_min_views": 300,
+  "_raw_only": "true = clip only the streams you put in Drive \"0 Raw streams\" (no Twitch at all). Set to false to bring the Twitch sources back.",
+  "raw_only": true,
   "raw_streams_per_run": 2,
   "raw_chunk_minutes": 60,
   "raw_empty_passes": 2,

@@ -121,6 +121,7 @@ CLOUD_DEFAULTS = {
     "drive_folders": {"review": "1 To review", "approved": "2 Approved",
                       "scheduled": "3 Scheduled", "studio": "4 Upload in Studio",
                       "raw": "0 Raw streams"},
+    "raw_only": False,               # True: clip only "0 Raw streams", skip every Twitch source
     "raw_streams_per_run": 2,        # parts in "0 Raw streams" gone over per run (one pass each)
     "raw_chunk_minutes": 60,         # your streams: transcript window per Gemini call (fewer calls)
     "raw_empty_passes": 2,           # a part is used up after this many passes in a row find nothing
