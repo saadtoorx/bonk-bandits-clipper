@@ -174,6 +174,14 @@ def _stream(cfg, info, cam, face=None):
     # the cam box (so overlays around it, like viewer counts, are left out) and has the
     # panel's shape. A tall cam box gives a strip across it with the face a bit above the
     # middle; a wide one gives its full height, centred on the face.
+    if face is not None and w < 4.6 * face[2]:
+        # Box found too narrow (it happens with soft cam edges): a facecam is about
+        # 5 face-widths wide, so widen it around the face.
+        nw = min(sw, 5.2 * face[2])
+        x = min(max(face[0] + face[2] / 2 - nw / 2, 0), sw - nw)
+        w = nw
+        h = max(h, w / 1.6)
+        y = min(y, face[1] - 0.6 * face[3])
     inset = max(2.0, 0.012 * w)
     x, y, w, h = x + inset, y + inset, w - 2 * inset, h - 2 * inset
     fcx, fcy = (face[0] + face[2] / 2, face[1] + face[3] / 2) if face is not None \
