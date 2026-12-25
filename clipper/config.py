@@ -63,7 +63,8 @@ DEFAULTS = {
     "layout": "auto",                # auto | stream | face | fit
     "output_width": 1080,
     "output_height": 1920,
-    "cam_height": 720,               # stream layout: height of the facecam panel on top
+    "cam_height": 576,               # stream layout: facecam panel on top = 30% of 1920
+    "hook_gap": 22,                  # gap between the facecam panel and the hook title under it
     "cam_face_zoom": 3.2,            # top panel is this many face-widths wide, centred on the face
     "cam_max_upscale": 2.2,          # never blow the cam up more than this (blurry past it)
     "look_filter": "unsharp=5:5:0.7:5:5:0,eq=contrast=1.06:saturation=1.18",  # crisper, less dull

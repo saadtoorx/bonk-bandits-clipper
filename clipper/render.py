@@ -89,7 +89,8 @@ def finish(p, outdir, workdir, cfg, known):
     if m.get("hook_text"):
         try:
             png, _, hh = hook.render(m["hook_text"], cfg, workdir / f"{name}_hook.png")
-            top = int(cam_h - hh / 2) if cam_h else int(cfg["output_height"] * cfg["hook_y"])
+            # stream layout: centred just under the facecam; otherwise near the top
+            top = int(cam_h + cfg.get("hook_gap", 22)) if cam_h else int(cfg["output_height"] * cfg["hook_y"])
             cmd += ["-i", str(png)]
             chain = chain.replace("[v]", "[vh]") + f";[vh][1:v]overlay=(W-w)/2:{top}[v]"
         except (OSError, ValueError) as exc:

@@ -162,27 +162,29 @@ def _fit(cfg, info):
 
 
 def _stream(cfg, info, cam, face=None):
-    """Facecam panel on top, gameplay panel below. `cam` = the facecam rectangle,
-    `face` = the streamer's face box inside it (when known): the top panel is centred on
-    the face, and never blown up more than cam_max_upscale times, so the face stays sharp."""
+    """Facecam panel on top (cam_height, ~30%), gameplay panel below. `cam` = the facecam
+    rectangle, `face` = the streamer's face box inside it (when known)."""
     W, H = cfg["output_width"], cfg["output_height"]
     top = even(cfg["cam_height"])
     bot = H - top
     sw, sh = info["width"], info["height"]
     x, y, w, h = cam
     want = W / top                      # aspect of the top panel
-    if face is not None:
-        fx, fy, fw, fh = face
-        cx0, cy0 = fx + fw / 2, fy + fh * 0.55          # a little below the eyes
-        cw = max(fw * cfg.get("cam_face_zoom", 3.2), min(w, h * want))
-    else:
-        cx0, cy0 = x + w / 2, y + h / 2
-        cw = min(w, h * want)
-    cw = max(cw, W / cfg.get("cam_max_upscale", 2.2))   # blurry when blown up more than this
-    cw = min(cw, sw, sh * want)
-    ch = cw / want
-    cx = min(max(cx0 - cw / 2, 0), sw - cw)
-    cy = min(max(cy0 - ch * 0.5, 0), sh - ch)
+    # The top panel shows only the streamer's own cam, edge to edge: the crop stays inside
+    # the cam box (so overlays around it, like viewer counts, are left out) and has the
+    # panel's shape. A tall cam box gives a strip across it with the face a bit above the
+    # middle; a wide one gives its full height, centred on the face.
+    inset = max(2.0, 0.012 * w)
+    x, y, w, h = x + inset, y + inset, w - 2 * inset, h - 2 * inset
+    fcx, fcy = (face[0] + face[2] / 2, face[1] + face[3] / 2) if face is not None \
+        else (x + w / 2, y + h * 0.4)
+    if w / h > want:                    # wide cam: full height, trim the sides around the face
+        cw, ch = h * want, h
+    else:                               # tall cam: full width, a strip around the face
+        cw, ch = w, w / want
+    cx = min(max(fcx - cw / 2, x), x + w - cw)
+    cy = min(max(fcy - ch * 0.55, y), y + h - ch)
+    cx, cy = min(max(cx, 0), sw - cw), min(max(cy, 0), sh - ch)
     gh = sh
     gw = min(sw, gh * W / bot)
     gx = (sw - gw) / 2
