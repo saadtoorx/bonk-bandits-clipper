@@ -301,10 +301,13 @@ VIDEO_EXT = (".mp4", ".mkv", ".mov", ".webm", ".ts", ".flv", ".m4v", ".avi")
 
 
 ON_SCREEN_RULES = (
-    "This is a stream file the channel owner chose. Pick only moments where something "
-    "interesting, action-packed or curious HAPPENS IN THE GAME: a chase, crash, explosion, "
-    "shootout, stunt, wild discovery, something strange or funny in the world, a clear fail "
-    "or win. [LOUD] or [CHAT] marks and yelling are never a reason on their own.")
+    "This is a stream file the channel owner chose. Pick only moments with real ACTION "
+    "HAPPENING IN THE GAME that grabs a scroller in the first second: a kill or a shootout, "
+    "a big police chase, a wild crash or explosion, a heist going loud, a crazy stunt, a huge "
+    "fail or win. Prefer moments where people get shot, run over or blown up over calm ones. "
+    "Leave out talking, walking, calm driving, shopping, menus, missions that are only "
+    "dialogue, and small or slow fails. [LOUD] or [CHAT] marks and yelling are never a "
+    "reason on their own. No gore close-ups for their own sake (YouTube age-restricts them).")
 
 
 def raw_run(cfg, state, drive, target):
@@ -768,6 +771,38 @@ def rename_raw(opts):
         print(f"  {int(f.get('size') or 0) / 1e9:.2f} GB  {f.get('name')}")
 
 
+def rerender(opts):
+    """Make one Short again from a part in "0 Raw streams" with the current look, for checking.
+    Saved to "1 To review" with TEST in front. Doesn't change what's remembered as clipped."""
+    cfg = config.load()
+    drive = gdrive.folders(cfg)
+    f = next((x for x in gdrive.list_folder(drive["raw"]) if x.get("name") == opts.file), None)
+    if not f:
+        raise SystemExit(f"no file called {opts.file!r} in \"0 Raw streams\"")
+    work = config.HOME / "rerender"
+    work.mkdir(parents=True, exist_ok=True)
+    local = work / re.sub(r"[^\w .()\-]", "_", f["name"])
+    log(f"downloading {f['name']} from Drive...", "step")
+    gdrive.download(f["id"], local)
+    url, args = str(local), []
+    info = fetch.info(url, args, work)
+    audio = fetch.audio(url, args, work)
+    m = {"start": float(opts.start), "end": float(opts.end), "hook_text": opts.hook,
+         "title": opts.hook, "caption": "", "score": 0, "kind": "test"}
+    p = render.prepare(url, args, audio, m, 1, work, cfg, "en")
+    known = {}
+    render.learn(p, cfg, known)
+    outdir = work / "out"
+    outdir.mkdir(exist_ok=True)
+    c = render.finish(p, outdir, work, cfg, known)
+    name = f"TEST new look - {clean_title(opts.hook)[:60]}.mp4"
+    tmp = outdir / name
+    (outdir / c["file"]).rename(tmp)
+    gdrive.upload(tmp, drive["review"], json.dumps({"test": True, "streamer": info["name"]}),
+                  {"streamer": info["name"][:40]})
+    log(f"saved to Drive: {name}", "ok")
+
+
 def trash_review(opts):
     """Move Shorts in "1 To review" to Drive's trash, except those from --keep streamer(s)."""
     cfg = config.load()
@@ -800,6 +835,11 @@ def main():
     q = sub.add_parser("post")
     q.add_argument("--dry-run", action="store_true")
     sub.add_parser("check")
+    rr = sub.add_parser("rerender")
+    rr.add_argument("--file", required=True)
+    rr.add_argument("--start", required=True)
+    rr.add_argument("--end", required=True)
+    rr.add_argument("--hook", required=True)
     t = sub.add_parser("trash-review")
     t.add_argument("--keep", action="append", default=[])
     r = sub.add_parser("rename")
@@ -807,7 +847,7 @@ def main():
     r.add_argument("new")
     opts = p.parse_args()
     {"clip": clip, "post": post, "check": check, "rename": rename_raw,
-     "trash-review": trash_review}[opts.cmd](opts)
+     "trash-review": trash_review, "rerender": rerender}[opts.cmd](opts)
 
 
 if __name__ == "__main__":

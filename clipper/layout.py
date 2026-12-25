@@ -161,20 +161,28 @@ def _fit(cfg, info):
             f"[bgb][fgs]overlay=(W-w)/2:(H-h)/2,format=yuv420p[vout]")
 
 
-def _stream(cfg, info, cam):
-    """Facecam panel on top, gameplay panel below. `cam` = the facecam rectangle."""
+def _stream(cfg, info, cam, face=None):
+    """Facecam panel on top, gameplay panel below. `cam` = the facecam rectangle,
+    `face` = the streamer's face box inside it (when known): the top panel is centred on
+    the face, and never blown up more than cam_max_upscale times, so the face stays sharp."""
     W, H = cfg["output_width"], cfg["output_height"]
     top = even(cfg["cam_height"])
     bot = H - top
     sw, sh = info["width"], info["height"]
     x, y, w, h = cam
     want = W / top                      # aspect of the top panel
-    if w / h > want:                    # cam wider than the panel: trim its sides
-        cw, ch = h * want, h
-    else:                               # taller: trim top and bottom
-        cw, ch = w, w / want
-    cx = min(max(x + (w - cw) / 2, 0), sw - cw)
-    cy = min(max(y + (h - ch) / 2, 0), sh - ch)
+    if face is not None:
+        fx, fy, fw, fh = face
+        cx0, cy0 = fx + fw / 2, fy + fh * 0.55          # a little below the eyes
+        cw = max(fw * cfg.get("cam_face_zoom", 3.2), min(w, h * want))
+    else:
+        cx0, cy0 = x + w / 2, y + h / 2
+        cw = min(w, h * want)
+    cw = max(cw, W / cfg.get("cam_max_upscale", 2.2))   # blurry when blown up more than this
+    cw = min(cw, sw, sh * want)
+    ch = cw / want
+    cx = min(max(cx0 - cw / 2, 0), sw - cw)
+    cy = min(max(cy0 - ch * 0.5, 0), sh - ch)
     gh = sh
     gw = min(sw, gh * W / bot)
     gx = (sw - gw) / 2
@@ -182,10 +190,12 @@ def _stream(cfg, info, cam):
         gx = max(0, min(gx, x - gw))
     else:                               # cam on the left: keep it right of the cam
         gx = min(sw - gw, max(gx, x + w))
+    look = cfg.get("look_filter", "")
+    look = ("," + look) if look else ""
     return (f"[0:v]split=2[a][b];"
             f"[a]crop={even(cw)}:{even(ch)}:{even(cx)}:{even(cy)},"
-            f"scale={W}:{top}:flags=lanczos,setsar=1[cam];"
-            f"[b]crop={even(gw)}:{even(gh)}:{even(gx)}:0,scale={W}:{bot}:flags=lanczos,setsar=1[game];"
+            f"scale={W}:{top}:flags=lanczos,setsar=1{look}[cam];"
+            f"[b]crop={even(gw)}:{even(gh)}:{even(gx)}:0,scale={W}:{bot}:flags=lanczos,setsar=1{look}[game];"
             f"[cam][game]vstack=inputs=2,format=yuv420p[vout]")
 
 
@@ -283,8 +293,9 @@ def _decide(faces, times, grays, scale, info, cfg, want, known):
             cam, how = learned, "the stream's other clips"
         elif how != "guess":
             known.setdefault("cams", []).append(cam)
-        _say(f"  facecam {int(cam[2])}x{int(cam[3])} at {int(cam[0])},{int(cam[1])} (found by {how})")
-        return _stream(cfg, info, cam), "stream"
+        _say(f"  facecam {int(cam[2])}x{int(cam[3])} at {int(cam[0])},{int(cam[1])} (found by {how}), "
+             f"face {int(box[2])}x{int(box[3])} at {int(box[0])},{int(box[1])}")
+        return _stream(cfg, info, cam, box), "stream"
     per = {}
     for f in faces:
         if f[0] not in per or f[3] * f[4] > per[f[0]][3] * per[f[0]][4]:

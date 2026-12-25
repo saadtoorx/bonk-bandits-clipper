@@ -63,7 +63,10 @@ DEFAULTS = {
     "layout": "auto",                # auto | stream | face | fit
     "output_width": 1080,
     "output_height": 1920,
-    "cam_height": 760,               # stream layout: height of the facecam panel on top
+    "cam_height": 720,               # stream layout: height of the facecam panel on top
+    "cam_face_zoom": 3.2,            # top panel is this many face-widths wide, centred on the face
+    "cam_max_upscale": 2.2,          # never blow the cam up more than this (blurry past it)
+    "look_filter": "unsharp=5:5:0.7:5:5:0,eq=contrast=1.06:saturation=1.18",  # crisper, less dull
     "fit_aspect": 1.7778,            # fit layout: 1.7778 keeps the whole 16:9 frame (cams sit on edges)
     "track_smoothing": 5,
 
@@ -100,7 +103,7 @@ DEFAULTS = {
 
     # --- encoding ---
     "encoder": "libx264",            # or h264_videotoolbox (Mac hardware, much faster)
-    "crf": 20,
+    "crf": 17,
     "preset": "medium",
     "audio_bitrate": "192k",
     "loudnorm": True,
@@ -126,7 +129,7 @@ CLOUD_DEFAULTS = {
     "raw_chunk_minutes": 60,         # your streams: transcript window per Gemini call (fewer calls)
     "raw_empty_passes": 2,           # a part is used up after this many passes in a row find nothing
     "screen_frames": 4,              # frames per shortlisted moment that Gemini (or Claude) looks at
-    "screen_min_score": 65,          # keep a moment only if the on-screen action scores this or more
+    "screen_min_score": 70,          # keep a moment only if the on-screen action scores this or more
     "poster": "youtube",
     "posts_per_day": 4,
     "post_times_utc": ["14:00", "17:00", "20:00", "23:00"],

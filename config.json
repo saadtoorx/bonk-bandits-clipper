@@ -14,7 +14,7 @@
   "raw_chunk_minutes": 60,
   "raw_empty_passes": 2,
   "screen_frames": 4,
-  "screen_min_score": 65,
+  "screen_min_score": 70,
   "viewer_clips_per_run": 6,
   "viewer_clips_min_views": 800,
   "viewer_clips_min_score": 70,
@@ -56,7 +56,7 @@
   "hook_font_file": "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
   "emoji_font_file": "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
   "emoji_strike": 109,
-  "preset": "faster",
+  "preset": "medium",
 
   "_brand": "Channel tag on every clip: your logo in a circle plus the name, on a navy pill with a yellow border, at the very bottom of the frame, under the gameplay. To change the logo, replace assets/logo.png (square PNG) or point brand_logo at another file. brand_y = where the tag's bottom edge sits (0.985 = 1.5% above the bottom; 0.775 puts it back over the gameplay). An empty \"\" turns the name or the logo off.",
   "brand_text": "Bonk Bandits",

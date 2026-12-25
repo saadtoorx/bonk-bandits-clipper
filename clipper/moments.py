@@ -452,16 +452,18 @@ def _two_stage(scan, loud_rel, chat, cfg, stream):
 
 SCREEN_PROMPT = """You pick moments from a GTA 6 (Grand Theft Auto VI) stream by {streamer} \
 for YouTube Shorts. For each candidate below you get frames from its time range, in order, \
-and what was said. Judge what HAPPENS ON SCREEN: a chase, crash, explosion, shootout, \
-stunt, wild discovery, something strange or funny in the game world, a clear fail or win. \
-Yelling, chat moving fast or someone just talking to the camera are NOT reasons on their \
-own. Reject menus, maps, loading screens, cutscenes nobody reacts to, driving with nothing \
-happening, and anything with nudity or sexual content.
+and what was said. Judge what HAPPENS ON SCREEN. Keep only real ACTION that would stop a \
+scroller in the first second: kills, shootouts, people getting shot, run over or blown up, \
+big police chases, wild crashes, explosions, a heist going loud, crazy stunts, huge fails \
+or wins. Reject anything calm: talking to the camera, walking, normal driving, shopping, \
+dialogue-only missions, menus, maps, loading screens, cutscenes, small or slow fails. \
+Yelling or chat moving fast are NOT reasons on their own. Reject nudity or sexual content \
+and gore close-ups shown for their own sake.
 
 Return ONLY a JSON array, one object per candidate you would actually post, best first:
 [{{"id": 1, "screen": "what happens on screen in one sentence", "score": 85}}]
-score 1-100 for how well the on-screen action would stop a scroller; be harsh. Leave out \
-candidates where nothing interesting happens on screen."""
+score 1-100 for how much on-screen action there is and how well it would stop a scroller; \
+be harsh: calm or slow moments score under 60. Leave out candidates with no real action."""
 
 
 def _frames(video, t0, t1, n, workdir, tag, keep=False):
