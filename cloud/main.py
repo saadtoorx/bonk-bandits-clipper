@@ -603,6 +603,14 @@ def check(opts):
                            f"({len(gdrive.list_folder(f['review']))} to review, "
                            f"{len(gdrive.list_folder(f['approved']))} approved)")
                 yours, _ = gdrive.can_read_yours()
+                if yours:
+                    raw = sorted(gdrive.list_folder(f["raw"]), key=lambda x: x.get("createdTime", ""))
+                    print(f"     '0 Raw streams' has {len(raw)} file(s), oldest first:")
+                    for r in raw:
+                        nm = r.get("name", "")
+                        who = nm.split(" - ", 1)[0] if " - " in nm else "stream (no ' - ' in the name)"
+                        print(f"       {r.get('createdTime', '')[:16]}  {int(r.get('size') or 0) / 1e9:.2f} GB  "
+                              f"{nm}  -> streamer: {who}")
                 line(yours, "Drive token can read '0 Raw streams' (your own uploads)" if yours else
                      "Drive token can't see files you upload to '0 Raw streams' yet: make "
                      "GOOGLE_REFRESH_TOKEN_DRIVE again with https://www.googleapis.com/auth/drive "
