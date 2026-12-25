@@ -1,0 +1,34 @@
+name: Rename a raw stream
+
+# Manual only. Renames one file in Drive "Bonk Bandits Clips / 0 Raw streams".
+on:
+  workflow_dispatch:
+    inputs:
+      old:
+        description: "Current file name, exactly"
+        required: true
+      new:
+        description: "New file name"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    env:
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      GOOGLE_REFRESH_TOKEN_DRIVE: ${{ secrets.GOOGLE_REFRESH_TOKEN_DRIVE }}
+      GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+      OLD_NAME: ${{ inputs.old }}
+      NEW_NAME: ${{ inputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - run: python -m cloud.main rename "$OLD_NAME" "$NEW_NAME"

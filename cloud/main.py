@@ -306,7 +306,7 @@ def raw_run(cfg, state, drive, target):
     if not files:
         log("no streams waiting in \"0 Raw streams\"", "info")
         return 0
-    files.sort(key=lambda f: f.get("createdTime", ""))
+    files.sort(key=lambda f: _natural(f.get("name", "")))   # part 0, part 1, part 2...
     raw_state = state.setdefault("raw", {})
     made_total, done_streams = 0, 0
     for f in files:
@@ -690,6 +690,24 @@ def check(opts):
         raise SystemExit(1)
 
 
+def rename_raw(opts):
+    """Rename one file in "0 Raw streams" (exact current name -> new name). Touches nothing else."""
+    cfg = config.load()
+    raw = gdrive.folders(cfg)["raw"]
+    hits = [f for f in gdrive.list_folder(raw) if f.get("name") == opts.old]
+    if len(hits) != 1:
+        raise SystemExit(f"expected exactly one file named '{opts.old}' in 0 Raw streams, found {len(hits)}")
+    got = gdrive.rename(hits[0]["id"], opts.new)
+    log(f"renamed '{opts.old}' -> '{got.get('name')}'", "ok")
+    for f in sorted(gdrive.list_folder(raw), key=lambda x: _natural(x.get("name", ""))):
+        print(f"  {int(f.get('size') or 0) / 1e9:.2f} GB  {f.get('name')}")
+
+
+def _natural(name):
+    """Sort key: 'part 2' before 'part 10'."""
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", name)]
+
+
 def main():
     p = argparse.ArgumentParser(prog="cloud.main")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -699,8 +717,11 @@ def main():
     q = sub.add_parser("post")
     q.add_argument("--dry-run", action="store_true")
     sub.add_parser("check")
+    r = sub.add_parser("rename")
+    r.add_argument("old")
+    r.add_argument("new")
     opts = p.parse_args()
-    {"clip": clip, "post": post, "check": check}[opts.cmd](opts)
+    {"clip": clip, "post": post, "check": check, "rename": rename_raw}[opts.cmd](opts)
 
 
 if __name__ == "__main__":

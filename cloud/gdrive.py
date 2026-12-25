@@ -120,6 +120,11 @@ def move(file_id, to_folder, from_folder, description=None):
                                  json=body, timeout=30), "move")
 
 
+def rename(file_id, new_name):
+    return _check(requests.patch(f"{API}/files/{file_id}", headers=headers(), params={"fields": "id,name"},
+                                 json={"name": new_name}, timeout=30), "rename")
+
+
 def trash(file_id):
     return _check(requests.patch(f"{API}/files/{file_id}", headers=headers(),
                                  json={"trashed": True}, timeout=30), "trash")
