@@ -167,6 +167,9 @@ def _ask_gemini(prompt, cfg, parts=None):
 # Set after Gemini answers 429 (too many requests) several times in a row: its free
 # limit is used up, so the rest of the run stops asking it.
 GEMINI_OUT = []
+# Set when any part of the current stream couldn't be read by the AI, so the caller
+# knows a pass that found nothing wasn't a full look.
+INCOMPLETE = []
 _GEMINI_429 = []
 # Set once Claude refuses the sign-in, so the rest of the run stops asking it.
 _CLAUDE_REFUSED = []
@@ -420,6 +423,7 @@ def _two_stage(scan, loud_rel, chat, cfg, stream):
             return chosen, cands
         except (RuntimeError, subprocess.TimeoutExpired) as exc:
             log(f"Claude's final pick failed: {str(exc)[:140]}", "warn")
+            INCOMPLETE.append("final pick")
     else:
         log("Claude is out for now (daily cap, usage limit or sign-in)", "warn")
     if cfg.get("if_claude_out", "gemini") != "gemini":
@@ -658,6 +662,7 @@ def _find_llm(scan, loud_rel, chat, cfg, stream):
         except (RuntimeError, subprocess.TimeoutExpired) as exc:
             log(f"  part {lo / 60:.0f}-{hi / 60:.0f} min skipped: {str(exc)[:120]}", "warn")
             failed.append(str(exc))
+            INCOMPLETE.append(f"{lo:.0f}-{hi:.0f}")
             return []
         ok = []
         for m in got:

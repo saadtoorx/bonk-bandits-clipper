@@ -152,6 +152,8 @@ def one_stream(url, cfg, done_until, from_start=False):
             raise Skip(f"no AI picker ({exc}); these hours wait for a later run")
         except RuntimeError as exc:
             log(str(exc), "warn")
+            if "nothing strong enough" not in str(exc):
+                moments.INCOMPLETE.append(str(exc)[:60])
             picked = []
     # Claude's final pick is the judge; the score floor only filters Gemini-only picks.
     kept = [m for m in picked if m.get("picker") == "claude"
@@ -339,6 +341,7 @@ def raw_run(cfg, state, drive, target):
         pcfg = dict(cfg, _video_file=str(local), _exclude=clipped, _extra_rules=ON_SCREEN_RULES,
                     chunk_minutes=cfg.get("raw_chunk_minutes", 60))
         before = len(moments.CLAUDE_STREAMS)
+        moments.INCOMPLETE.clear()
         try:
             gdrive.download(f["id"], local)
             info, made, outdir, lo, hi = one_stream(str(local), pcfg, mem.get("next_from", 0),
@@ -380,9 +383,18 @@ def raw_run(cfg, state, drive, target):
             made_total += 1
         shutil.rmtree(outdir, ignore_errors=True)
         whole = hi >= info["duration"] - 60
-        empty = (mem.get("empty_passes", 0) + 1) if not made else 0
+        judged = not moments.INCOMPLETE
+        if made:
+            empty = 0
+        elif judged:
+            empty = mem.get("empty_passes", 0) + 1
+        else:   # some of it wasn't read (AI busy or out): this pass doesn't count
+            empty = mem.get("empty_passes", 0)
+            log(f"  {f['name']}: nothing made, but {len(moments.INCOMPLETE)} part(s) weren't "
+                "judged; not counted as an empty pass", "info")
         mem.update(name=f["name"], clipped=clipped, passes=mem.get("passes", 0) + 1,
-                   empty_passes=empty, next_from=0 if whole else round(hi),
+                   empty_passes=empty,
+                   next_from=(0 if whole else round(hi)) if judged else mem.get("next_from", 0),
                    clips=mem.get("clips", 0) + len(made), last_error=None,
                    last_pass=now().isoformat(timespec="seconds"))
         if empty >= cfg.get("raw_empty_passes", 2) and whole:
