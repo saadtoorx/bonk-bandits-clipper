@@ -131,13 +131,13 @@ def _lines(words, loud, chat, cfg, line_seconds=8):
     return lines
 
 
-def _ask_gemini(prompt, cfg):
+def _ask_gemini(prompt, cfg, parts=None):
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
         raise RuntimeError("no GEMINI_API_KEY")
     url = ("https://generativelanguage.googleapis.com/v1beta/models/"
            f"{cfg.get('gemini_model') or 'gemini-flash-latest'}:generateContent")
-    body = json.dumps({"contents": [{"parts": [{"text": prompt}]}],
+    body = json.dumps({"contents": [{"parts": [{"text": prompt}] + list(parts or [])}],
                        "generationConfig": {"temperature": 0.4}}).encode()
     req = urllib.request.Request(url, data=body, method="POST", headers={
         "Content-Type": "application/json", "x-goog-api-key": key})
@@ -210,8 +210,10 @@ def _ask(prompt, cfg):
     cmd = ["claude", "-p"]
     if cfg.get("claude_model"):
         cmd += ["--model", cfg["claude_model"]]
+    if cfg.get("_image_dir"):   # let Claude open the frame pictures, nothing else
+        cmd += ["--allowedTools", "Read", "--add-dir", str(cfg["_image_dir"])]
     proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
-                          timeout=600, env=clean_env())
+                          timeout=900, env=clean_env())
     if proc.returncode != 0:
         msg = (proc.stderr or proc.stdout or "").strip()
         if re.search(r"401|authenticat|bearer token", msg, re.I):
@@ -406,6 +408,10 @@ def _two_stage(scan, loud_rel, chat, cfg, stream):
     if not short:
         return [], cands
     log(f"Gemini shortlisted {len(short)} moment(s)", "ok")
+    if cfg.get("_video_file"):
+        short = _on_screen(short, cfg, stream)
+        if not short:
+            return [], cands
     if claude_ok(cfg):
         CLAUDE_STREAMS.append(stream)
         try:
@@ -425,6 +431,98 @@ def _two_stage(scan, loud_rel, chat, cfg, stream):
     return chosen, cands
 
 
+SCREEN_PROMPT = """You pick moments from a GTA 6 (Grand Theft Auto VI) stream by {streamer} \
+for YouTube Shorts. For each candidate below you get frames from its time range, in order, \
+and what was said. Judge what HAPPENS ON SCREEN: a chase, crash, explosion, shootout, \
+stunt, wild discovery, something strange or funny in the game world, a clear fail or win. \
+Yelling, chat moving fast or someone just talking to the camera are NOT reasons on their \
+own. Reject menus, maps, loading screens, cutscenes nobody reacts to, driving with nothing \
+happening, and anything with nudity or sexual content.
+
+Return ONLY a JSON array, one object per candidate you would actually post, best first:
+[{{"id": 1, "screen": "what happens on screen in one sentence", "score": 85}}]
+score 1-100 for how well the on-screen action would stop a scroller; be harsh. Leave out \
+candidates where nothing interesting happens on screen."""
+
+
+def _frames(video, t0, t1, n, workdir, tag, keep=False):
+    import base64
+    out = []
+    for k in range(n):
+        t = t0 + (t1 - t0) * (k + 0.5) / n
+        dest = workdir / f"frame_{tag}_{k}.jpg"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-ss", f"{t:.2f}", "-i", str(video),
+                        "-frames:v", "1", "-vf", "scale=512:-2", "-q:v", "6", str(dest)],
+                       capture_output=True, timeout=120)
+        if dest.exists():
+            if keep:
+                out.append(str(dest))
+                continue
+            out.append(base64.b64encode(dest.read_bytes()).decode())
+            dest.unlink(missing_ok=True)
+    return out
+
+
+def _on_screen_claude(short, cfg, stream):
+    """Same judgement by Claude, which opens the frame pictures itself (one call)."""
+    import shutil as _sh
+    from pathlib import Path
+    video = cfg["_video_file"]
+    folder = Path(video).parent / "frames"
+    folder.mkdir(exist_ok=True)
+    lines = []
+    for i, m in enumerate(short, 1):
+        files = _frames(video, m["start"], m["end"], cfg.get("screen_frames", 4), folder, i, keep=True)
+        said = (m.get("reason") or "") + " | " + (m.get("hook_text") or "")
+        lines.append(f"Candidate #{i}, {m['start']:.0f}-{m['end']:.0f} s. Notes: {said[:200]}\n"
+                     + "\n".join(f"  frame: {f}" for f in files))
+    prompt = (SCREEN_PROMPT.format(streamer=stream["name"]) + "\n\nOpen each frame file with the "
+              "Read tool before you judge.\n\n" + "\n\n".join(lines))
+    CLAUDE_STREAMS.append(stream)
+    try:
+        return _parse(_ask(prompt, dict(cfg, _picker="claude", _image_dir=str(folder))))
+    finally:
+        _sh.rmtree(folder, ignore_errors=True)
+
+
+def _on_screen(short, cfg, stream):
+    """Gemini looks at frames of each shortlisted moment and keeps only those where
+    something interesting happens on screen. One request for the whole shortlist."""
+    from pathlib import Path
+    video = cfg["_video_file"]
+    work = Path(video).parent
+    parts = []
+    for i, m in enumerate(short, 1):
+        said = (m.get("reason") or "") + " | " + (m.get("hook_text") or "")
+        parts.append({"text": f"\nCandidate #{i}, {m['start']:.0f}-{m['end']:.0f} s. Notes: {said[:200]}"})
+        for b64 in _frames(video, m["start"], m["end"], cfg.get("screen_frames", 4), work, i):
+            parts.append({"inline_data": {"mime_type": "image/jpeg", "data": b64}})
+    log(f"Gemini is watching frames of the {len(short)} shortlisted moment(s)...", "step")
+    try:
+        got = _parse(_ask_gemini(SCREEN_PROMPT.format(streamer=stream["name"]), cfg, parts))
+    except RuntimeError as exc:
+        if not claude_ok(cfg):
+            raise NoPicker(f"Gemini couldn't watch the frames ({str(exc)[:120]})") from exc
+        log(f"  Gemini couldn't watch the frames ({str(exc)[:80]}); Claude looks instead", "warn")
+        try:
+            got = _on_screen_claude(short, cfg, stream)
+        except (RuntimeError, subprocess.TimeoutExpired) as exc2:
+            raise NoPicker(f"nobody could watch the frames ({str(exc2)[:120]})") from exc2
+    keep = []
+    for g in got:
+        try:
+            m = dict(short[int(g["id"]) - 1])
+        except (KeyError, IndexError, TypeError, ValueError):
+            continue
+        if int(g.get("score") or 0) < cfg.get("screen_min_score", 65):
+            continue
+        m["screen"] = str(g.get("screen") or "")[:200]
+        m["score"] = int(g.get("score") or m.get("score") or 0)
+        keep.append(m)
+    log(f"on screen: kept {len(keep)} of {len(short)}", "ok")
+    return keep
+
+
 def _final_pick(short, scan, loud_rel, chat, cfg, stream):
     words = scan["words"]
     lines = _lines(words, loud_rel, chat or [], cfg)
@@ -434,7 +532,9 @@ def _final_pick(short, scan, loud_rel, chat, cfg, stream):
         wins[i] = (lo, hi, m)
         body = "\n".join(f"[{t:.1f}] {x}" for t, x in lines if lo <= t < hi)
         blocks.append(f"#{i} window {lo:.1f}-{hi:.1f} s, Gemini's guess {m['start']:.1f}-{m['end']:.1f}, "
-                      f"kind {m.get('kind')}, Gemini score {m.get('score')}\n{body}")
+                      f"kind {m.get('kind')}, Gemini score {m.get('score')}"
+                      + (f"\nOn screen (Gemini watched frames): {m['screen']}" if m.get("screen") else "")
+                      + f"\n{body}")
     prompt = FINAL_PROMPT.format(streamer=stream["name"], title=stream["title"], n=len(short),
                                  want=cfg["clips_per_stream"], min_d=cfg["min_duration"],
                                  max_d=cfg["max_duration"], cands="\n\n".join(blocks))
@@ -527,6 +627,9 @@ def find(scan, loud_rel, chat, workdir, cfg, stream):
 def _find_llm(scan, loud_rel, chat, cfg, stream):
     words = scan["words"]
     lines = _lines(words, loud_rel, chat or [], cfg)
+    skip = [(a - 20, b + 20) for a, b in (cfg.get("_exclude") or [])]
+    if skip:   # already clipped on an earlier pass: hide it so nothing repeats
+        lines = [(t, x) for t, x in lines if not any(a <= t <= b for a, b in skip)]
     first, total = words[0]["s"], words[-1]["e"]
     window = cfg["chunk_minutes"] * 60
     chunks, failed = [], []
@@ -548,6 +651,8 @@ def _find_llm(scan, loud_rel, chat, cfg, stream):
         prompt = PROMPT.format(
             streamer=stream["name"], title=stream["title"], want=want, lo=lo, hi=hi,
             min_d=cfg["min_duration"], max_d=cfg["max_duration"], transcript=body)
+        if cfg.get("_extra_rules"):
+            prompt = prompt.replace("\nTRANSCRIPT:\n", "\n" + cfg["_extra_rules"] + "\n\nTRANSCRIPT:\n")
         try:
             got = _parse(_ask(prompt, cfg))
         except (RuntimeError, subprocess.TimeoutExpired) as exc:
@@ -557,7 +662,8 @@ def _find_llm(scan, loud_rel, chat, cfg, stream):
         ok = []
         for m in got:
             try:
-                if lo - 5 <= float(m["start"]) < hi + 30:
+                if lo - 5 <= float(m["start"]) < hi + 30 and not any(
+                        a <= float(m["start"]) <= b or a <= float(m["end"]) <= b for a, b in skip):
                     s = _snap(m, words, cfg)
                     if s:
                         ok.append(s)

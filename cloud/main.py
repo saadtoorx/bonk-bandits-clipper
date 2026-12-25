@@ -108,7 +108,7 @@ def one_stream(url, cfg, done_until, from_start=False):
     bad = safety.unsafe(info.get("title"))
     if bad:
         raise Skip(f"title has '{bad}'")
-    if info.get("duration") and done_until and \
+    if info.get("duration") and done_until and not from_start and \
             info["duration"] - float(done_until) < cfg["min_new_minutes"] * 60:
         raise Skip(f"only {minutes(info['duration'] - float(done_until))} new since last run")
     longest = float(cfg["max_stream_hours"]) * 3600
@@ -126,7 +126,7 @@ def one_stream(url, cfg, done_until, from_start=False):
     else:
         lo = max(float(done_until or 0), length - cfg["max_hours_per_stream"] * 3600, 0.0)
         hi = length
-    if hi - lo < cfg["min_new_minutes"] * 60:
+    if hi - lo < (60 if from_start else cfg["min_new_minutes"] * 60):
         audio.unlink(missing_ok=True)
         raise Skip(f"only {minutes(hi - lo)} new since last run")
     sample = min(lo + 600, max(lo, hi - 120))
@@ -291,10 +291,18 @@ def clip(opts):
 VIDEO_EXT = (".mp4", ".mkv", ".mov", ".webm", ".ts", ".flv", ".m4v", ".avi")
 
 
+ON_SCREEN_RULES = (
+    "This is a stream file the channel owner chose. Pick only moments where something "
+    "interesting, action-packed or curious HAPPENS IN THE GAME: a chase, crash, explosion, "
+    "shootout, stunt, wild discovery, something strange or funny in the world, a clear fail "
+    "or win. [LOUD] or [CHAT] marks and yelling are never a reason on their own.")
+
+
 def raw_run(cfg, state, drive, target):
-    """Streams you put in Drive's "0 Raw streams" folder, oldest first, one per run.
-    Each run clips the next max_hours_per_stream of a stream; once the whole stream has
-    been gone through, it goes to Drive's trash (Drive empties trash after 30 days)."""
+    """Streams you put in Drive's "0 Raw streams" folder. Each run makes one pass over each
+    part (name order), skipping time already clipped. A part is used up after
+    raw_empty_passes passes in a row find nothing good; once every part in the folder is
+    used up, they all go to Drive's trash and state.json raw_status says so."""
     good, _ = gdrive.can_read_yours()
     if not good:
         log("\"0 Raw streams\" can't be read yet: the Drive key only sees the clipper's own "
@@ -303,21 +311,19 @@ def raw_run(cfg, state, drive, target):
     files = [f for f in gdrive.list_folder(drive["raw"])
              if f.get("name", "").lower().endswith(VIDEO_EXT) or
              (f.get("mimeType") or "").startswith("video/")]
+    raw_state = state.setdefault("raw", {})
     if not files:
         log("no streams waiting in \"0 Raw streams\"", "info")
+        _raw_status(state, [])
         return 0
     files.sort(key=lambda f: _natural(f.get("name", "")))   # part 0, part 1, part 2...
-    raw_state = state.setdefault("raw", {})
-    made_total, done_streams = 0, 0
+    made_total, passes = 0, 0
     for f in files:
-        if done_streams >= cfg.get("raw_streams_per_run", 1):
-            break
-        if (raw_state.get(f["id"]) or {}).get("skipped") or \
-                (raw_state.get(f["id"]) or {}).get("finished"):
-            continue
-        if moments.GEMINI_OUT:
-            break
         mem = raw_state.get(f["id"], {})
+        if mem.get("skipped") or mem.get("exhausted"):
+            continue
+        if passes >= cfg.get("raw_streams_per_run", 2) or moments.GEMINI_OUT:
+            break
         size_gb = int(f.get("size") or 0) / 1e9
         free_gb = shutil.disk_usage(config.HOME.parent if config.HOME.parent.exists() else "/").free / 1e9
         if size_gb > free_gb - 4:
@@ -327,30 +333,34 @@ def raw_run(cfg, state, drive, target):
         work = config.HOME / "raw"
         work.mkdir(parents=True, exist_ok=True)
         local = work / re.sub(r"[^\w .()\-]", "_", f["name"])
-        log(f"your stream {f['name']} ({size_gb:.1f} GB): downloading from Drive...", "step")
+        clipped = mem.get("clipped") or []
+        log(f"your stream {f['name']} ({size_gb:.1f} GB), pass {mem.get('passes', 0) + 1}, "
+            f"{len(clipped)} moment(s) already clipped: downloading from Drive...", "step")
+        pcfg = dict(cfg, _video_file=str(local), _exclude=clipped, _extra_rules=ON_SCREEN_RULES,
+                    chunk_minutes=cfg.get("raw_chunk_minutes", 60))
+        before = len(moments.CLAUDE_STREAMS)
         try:
             gdrive.download(f["id"], local)
-            info, made, outdir, lo, hi = one_stream(str(local), cfg, mem.get("done_until"),
+            info, made, outdir, lo, hi = one_stream(str(local), pcfg, mem.get("next_from", 0),
                                                     from_start=True)
         except Skip as exc:
             log(f"{f['name']}: skipped, {exc}", "info")
             local.unlink(missing_ok=True)
-            if "new since last run" in str(exc) and mem.get("done_until"):
-                _raw_done(f, drive, raw_state, f"{mem.get('clips', 0)} clip(s)")
-                save_state(state)
-            elif "not English" in str(exc) or "title has" in str(exc):
-                # left in the folder for you; not tried again
+            if "not English" in str(exc) or "title has" in str(exc):
                 raw_state[f["id"]] = dict(mem, skipped=str(exc)[:120], name=f["name"])
                 save_state(state)
-            continue
+            continue      # AI busy or out: this pass doesn't count
         except Exception as exc:
             log(f"{f['name']}: {str(exc)[:300]}", "err")
             local.unlink(missing_ok=True)
             mem["last_error"] = str(exc)[:200]
             raw_state[f["id"]] = mem
             continue
+        finally:
+            note_claude(state, before)
+            shutil.rmtree(local.parent / "frames", ignore_errors=True)
         local.unlink(missing_ok=True)
-        done_streams += 1
+        passes += 1
         for c in made:
             meta = {"hook_text": c["hook_text"], "caption": c.get("caption") or "",
                     "hashtags": c.get("hashtags") or [], "score": c.get("score"),
@@ -366,30 +376,64 @@ def raw_run(cfg, state, drive, target):
                           {"score": meta["score"], "streamer": info["name"][:40]})
             tmp.unlink(missing_ok=True)
             log(f"  saved to Drive: {name}", "ok")
+            clipped.append([round(c["stream_start"], 1), round(c["stream_end"], 1)])
             made_total += 1
         shutil.rmtree(outdir, ignore_errors=True)
-        mem.update(done_until=round(hi), name=f["name"], clips=mem.get("clips", 0) + len(made),
-                   last_error=None)
+        whole = hi >= info["duration"] - 60
+        empty = (mem.get("empty_passes", 0) + 1) if not made else 0
+        mem.update(name=f["name"], clipped=clipped, passes=mem.get("passes", 0) + 1,
+                   empty_passes=empty, next_from=0 if whole else round(hi),
+                   clips=mem.get("clips", 0) + len(made), last_error=None,
+                   last_pass=now().isoformat(timespec="seconds"))
+        if empty >= cfg.get("raw_empty_passes", 2) and whole:
+            mem["exhausted"] = now().isoformat(timespec="seconds")
+            log(f"  {f['name']}: no good moments left after {mem['passes']} pass(es), "
+                f"{mem['clips']} Short(s) in all", "ok")
         raw_state[f["id"]] = mem
-        if hi >= info["duration"] - 60:
-            _raw_done(f, drive, raw_state, f"{mem['clips']} clip(s)")
-        else:
-            log(f"  {f['name']}: clipped up to {hhmmss(hi)} of {hhmmss(info['duration'])}; "
-                "the rest next run", "info")
         save_state(state)
+    left = [f for f in files if not (raw_state.get(f["id"]) or {}).get("exhausted")
+            and not (raw_state.get(f["id"]) or {}).get("skipped")]
+    if not left:   # every part used up: trash them all together (Saad's rule)
+        for f in files:
+            if (raw_state.get(f["id"]) or {}).get("exhausted") and \
+                    not (raw_state.get(f["id"]) or {}).get("trashed"):
+                _raw_done(f, drive, raw_state, f"{raw_state[f['id']].get('clips', 0)} clip(s)")
+    _raw_status(state, files)
     return made_total
 
 
+def _raw_status(state, files):
+    """A plain summary for the daily check routine: waiting parts, finished parts, and
+    when the folder was last fully used up (all_done_at)."""
+    raw_state = state.setdefault("raw", {})
+    st = state.setdefault("raw_status", {})
+    waiting = [f.get("name") for f in files
+               if not (raw_state.get(f["id"]) or {}).get("exhausted")
+               and not (raw_state.get(f["id"]) or {}).get("trashed")]
+    st["waiting"] = waiting
+    st["finished"] = ((st.get("finished") or []) + _FINISHED)[-20:]
+    _FINISHED.clear()
+    st["updated"] = now().isoformat(timespec="seconds")
+    if files and not waiting:
+        st["all_done_at"] = now().isoformat(timespec="seconds")
+    elif waiting:
+        st["all_done_at"] = None
+
+
 def _raw_done(f, drive, raw_state, note):
-    """The whole stream has been gone through: send it to Drive's trash."""
+    """The part has nothing good left: send it to Drive's trash."""
+    st_note = f"{f['name']} ({note})"
     try:
         gdrive.trash(f["id"])
-        log(f"  {f['name']}: whole stream checked ({note}); moved to Drive's trash", "ok")
-        raw_state.pop(f["id"], None)
+        log(f"  {f['name']}: used up ({note}); moved to Drive's trash", "ok")
+        raw_state[f["id"]] = dict(raw_state.get(f["id"], {}), trashed=True)
     except Exception as exc:  # the key may read but not trash: remember it instead
         raw_state[f["id"]] = dict(raw_state.get(f["id"], {}), finished=True, note=note)
-        log(f"  {f['name']}: whole stream checked ({note}) but couldn't be trashed: "
-            f"{str(exc)[:120]}", "warn")
+        log(f"  {f['name']}: used up ({note}) but couldn't be trashed: {str(exc)[:120]}", "warn")
+    _FINISHED.append(st_note)
+
+
+_FINISHED = []
 
 
 def viewer_run(cfg, state, drive, target):

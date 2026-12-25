@@ -121,7 +121,11 @@ CLOUD_DEFAULTS = {
     "drive_folders": {"review": "1 To review", "approved": "2 Approved",
                       "scheduled": "3 Scheduled", "studio": "4 Upload in Studio",
                       "raw": "0 Raw streams"},
-    "raw_streams_per_run": 1,        # your own streams in "0 Raw streams" clipped per run
+    "raw_streams_per_run": 2,        # parts in "0 Raw streams" gone over per run (one pass each)
+    "raw_chunk_minutes": 60,         # your streams: transcript window per Gemini call (fewer calls)
+    "raw_empty_passes": 2,           # a part is used up after this many passes in a row find nothing
+    "screen_frames": 4,              # frames per shortlisted moment that Gemini (or Claude) looks at
+    "screen_min_score": 65,          # keep a moment only if the on-screen action scores this or more
     "poster": "youtube",
     "posts_per_day": 4,
     "post_times_utc": ["14:00", "17:00", "20:00", "23:00"],
