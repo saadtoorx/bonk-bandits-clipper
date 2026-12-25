@@ -1,23 +1,22 @@
 name: Re-make one Short (test the look)
 
-# Manual only. Makes one Short again from a part in Drive "0 Raw streams" with the
+# Manual only. Makes Shorts again from a part in Drive "0 Raw streams" with the
 # current layout and picture settings, and saves it to "1 To review" as "TEST new look - ...".
 # It doesn't change what the clipper remembers as clipped.
 on:
   workflow_dispatch:
     inputs:
-      file:
-        description: "File name in 0 Raw streams"
+      jobs:
+        description: "file|start s|end s|words in the old Short's name; ... (old Short is replaced)"
         required: true
-      start:
-        description: "Start, in seconds from the start of that file"
-        required: true
-      end:
-        description: "End, in seconds"
-        required: true
-      hook:
-        description: "Hook text on the Short"
-        required: true
+      trash:
+        description: "Optional: words of Shorts in 1 To review to move to Drive's trash; ..."
+        required: false
+        default: ""
+      layout:
+        description: "Optional: stream / fit / face (empty = auto)"
+        required: false
+        default: "stream"
 
 concurrency:
   group: bonk-bandits
@@ -29,16 +28,15 @@ permissions:
 jobs:
   rerender:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       GOOGLE_REFRESH_TOKEN_DRIVE: ${{ secrets.GOOGLE_REFRESH_TOKEN_DRIVE }}
       GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
-      IN_FILE: ${{ inputs.file }}
-      IN_START: ${{ inputs.start }}
-      IN_END: ${{ inputs.end }}
-      IN_HOOK: ${{ inputs.hook }}
+      IN_JOBS: ${{ inputs.jobs }}
+      IN_TRASH: ${{ inputs.trash }}
+      IN_LAYOUT: ${{ inputs.layout }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -61,4 +59,10 @@ jobs:
           mkdir -p ~/.gta6-clipper/models
           [ -s ~/.gta6-clipper/models/yunet.onnx ] || curl -sL -o ~/.gta6-clipper/models/yunet.onnx \
             "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx" || true
-      - run: python -m cloud.main rerender --file "$IN_FILE" --start "$IN_START" --end "$IN_END" --hook "$IN_HOOK"
+      - run: FRAMES_DIR="$RUNNER_TEMP/frames" python -m cloud.main rerender --jobs "$IN_JOBS" --trash "$IN_TRASH" --layout "$IN_LAYOUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frames
+          path: ${{ runner.temp }}/frames
+          retention-days: 3

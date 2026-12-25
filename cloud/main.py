@@ -772,35 +772,68 @@ def rename_raw(opts):
 
 
 def rerender(opts):
-    """Make one Short again from a part in "0 Raw streams" with the current look, for checking.
-    Saved to "1 To review" with TEST in front. Doesn't change what's remembered as clipped."""
+    """Make Shorts again from parts in "0 Raw streams" with the current look.
+    opts.jobs: "file|start|end|words in the old Short's name; ..." The old Short in
+    "1 To review" with those words is replaced (its caption and details are kept, the old
+    file goes to Drive's trash). opts.trash: words of Shorts in "1 To review" to trash.
+    A frame of each new Short goes to $FRAMES_DIR for checking. Clipped memory is unchanged."""
     cfg = config.load()
+    if opts.layout:
+        cfg["layout"] = opts.layout
     drive = gdrive.folders(cfg)
-    f = next((x for x in gdrive.list_folder(drive["raw"]) if x.get("name") == opts.file), None)
-    if not f:
-        raise SystemExit(f"no file called {opts.file!r} in \"0 Raw streams\"")
+    review = gdrive.list_folder(drive["review"])
+    for words in [w.strip() for w in (opts.trash or "").split(";") if w.strip()]:
+        for x in review:
+            if words.lower() in x.get("name", "").lower():
+                gdrive.trash(x["id"])
+                log(f"moved to Drive's trash: {x['name']}", "ok")
+    raw = {x["name"]: x for x in gdrive.list_folder(drive["raw"])}
+    frames = Path(os.environ.get("FRAMES_DIR") or (config.HOME / "frames"))
+    frames.mkdir(parents=True, exist_ok=True)
+    jobs = [j.split("|") for j in opts.jobs.split(";") if j.strip()]
     work = config.HOME / "rerender"
-    work.mkdir(parents=True, exist_ok=True)
-    local = work / re.sub(r"[^\w .()\-]", "_", f["name"])
-    log(f"downloading {f['name']} from Drive...", "step")
-    gdrive.download(f["id"], local)
-    url, args = str(local), []
-    info = fetch.info(url, args, work)
-    audio = fetch.audio(url, args, work)
-    m = {"start": float(opts.start), "end": float(opts.end), "hook_text": opts.hook,
-         "title": opts.hook, "caption": "", "score": 0, "kind": "test"}
-    p = render.prepare(url, args, audio, m, 1, work, cfg, "en")
-    known = {}
-    render.learn(p, cfg, known)
-    outdir = work / "out"
-    outdir.mkdir(exist_ok=True)
-    c = render.finish(p, outdir, work, cfg, known)
-    name = f"TEST new look - {clean_title(opts.hook)[:60]}.mp4"
-    tmp = outdir / name
-    (outdir / c["file"]).rename(tmp)
-    gdrive.upload(tmp, drive["review"], json.dumps({"test": True, "streamer": info["name"]}),
-                  {"streamer": info["name"][:40]})
-    log(f"saved to Drive: {name}", "ok")
+    for n, (fname, start, end, words) in enumerate(sorted(jobs), 1):
+        fname, words = fname.strip(), words.strip()
+        old = next((x for x in review if words.lower() in x.get("name", "").lower()), None)
+        if fname not in raw:
+            log(f"no file called {fname!r} in \"0 Raw streams\"", "err")
+            continue
+        meta = gdrive.meta_of(old) if old else {}
+        hook = meta.get("hook_text") or words
+        local = work / re.sub(r"[^\w .()\-]", "_", fname)
+        local.parent.mkdir(parents=True, exist_ok=True)
+        if not local.exists():
+            for other in local.parent.glob("*.mp4"):
+                other.unlink()
+            for other in local.parent.glob("audio.*"):
+                other.unlink()
+            log(f"downloading {fname} from Drive...", "step")
+            gdrive.download(raw[fname]["id"], local)
+        url, args = str(local), []
+        info = fetch.info(url, args, work)
+        audio = fetch.audio(url, args, work)
+        m = {"start": float(start), "end": float(end), "hook_text": hook, "title": hook,
+             "caption": meta.get("caption") or "", "score": meta.get("score") or 0,
+             "kind": meta.get("kind") or "action", "hashtags": meta.get("hashtags") or []}
+        pdir = work / f"clip{n}"
+        pdir.mkdir(exist_ok=True)
+        p = render.prepare(url, args, audio, m, n, pdir, cfg, "en")
+        known = {}
+        render.learn(p, cfg, known)
+        outdir = pdir / "out"
+        outdir.mkdir(exist_ok=True)
+        c = render.finish(p, outdir, pdir, cfg, known)
+        name = old["name"] if old else f"{m['score']} {info['name'][:20]} - {clean_title(hook)[:60]}.mp4"
+        tmp = outdir / name
+        (outdir / c["file"]).rename(tmp)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{c.get('duration', 20) / 2:.1f}", "-i", str(tmp),
+                        "-frames:v", "1", str(frames / f"{n}_{slugify(hook, 30)}.png")])
+        meta = dict(meta, remade=now().isoformat(timespec="seconds"), layout=c.get("layout"))
+        gdrive.upload(tmp, drive["review"], json.dumps(meta, ensure_ascii=False),
+                      dict((old or {}).get("appProperties") or {}, streamer=info["name"][:40]))
+        if old:
+            gdrive.trash(old["id"])
+        log(f"saved to Drive: {name}" + (" (old one to trash)" if old else ""), "ok")
 
 
 def trash_review(opts):
@@ -836,10 +869,9 @@ def main():
     q.add_argument("--dry-run", action="store_true")
     sub.add_parser("check")
     rr = sub.add_parser("rerender")
-    rr.add_argument("--file", required=True)
-    rr.add_argument("--start", required=True)
-    rr.add_argument("--end", required=True)
-    rr.add_argument("--hook", required=True)
+    rr.add_argument("--jobs", required=True)
+    rr.add_argument("--trash", default="")
+    rr.add_argument("--layout", default="")
     t = sub.add_parser("trash-review")
     t.add_argument("--keep", action="append", default=[])
     r = sub.add_parser("rename")
