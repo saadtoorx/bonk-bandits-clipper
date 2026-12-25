@@ -870,8 +870,11 @@ def rerender(opts):
         name = old["name"] if old else f"{m['score']} {info['name'][:20]} - {clean_title(hook)[:60]}.mp4"
         tmp = outdir / name
         (outdir / c["file"]).rename(tmp)
+        shot = frames / f"{n}_{slugify(hook, 30)}.jpg"
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{c.get('duration', 20) / 2:.1f}", "-i", str(tmp),
-                        "-frames:v", "1", str(frames / f"{n}_{slugify(hook, 30)}.png")])
+                        "-frames:v", "1", "-vf", "scale=540:-2", "-q:v", "5", str(shot)])
+        if shot.exists():
+            _b64_frame(shot, f"short{n}")
         meta = dict(meta, remade=now().isoformat(timespec="seconds"), layout=c.get("layout"))
         gdrive.upload(tmp, drive["review"], json.dumps(meta, ensure_ascii=False),
                       dict((old or {}).get("appProperties") or {}, streamer=info["name"][:40]))
