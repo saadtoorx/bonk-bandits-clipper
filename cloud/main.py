@@ -331,7 +331,9 @@ def raw_run(cfg, state, drive, target):
         mem = raw_state.get(f["id"], {})
         if mem.get("skipped") or mem.get("exhausted"):
             continue
-        if passes >= cfg.get("raw_streams_per_run", 2) or moments.GEMINI_OUT:
+        if passes >= cfg.get("raw_streams_per_run", 2):
+            break
+        if moments.GEMINI_OUT and not moments.claude_ok(cfg):
             break
         size_gb = int(f.get("size") or 0) / 1e9
         free_gb = shutil.disk_usage(config.HOME.parent if config.HOME.parent.exists() else "/").free / 1e9
@@ -766,6 +768,24 @@ def rename_raw(opts):
         print(f"  {int(f.get('size') or 0) / 1e9:.2f} GB  {f.get('name')}")
 
 
+def trash_review(opts):
+    """Move Shorts in "1 To review" to Drive's trash, except those from --keep streamer(s)."""
+    cfg = config.load()
+    review = gdrive.folders(cfg)["review"]
+    keep = [k.lower() for k in opts.keep]
+    gone, kept = 0, []
+    for f in gdrive.list_folder(review):
+        who = (gdrive.meta_of(f).get("streamer") or (f.get("appProperties") or {}).get("streamer") or "")
+        if any(k in who.lower() or k in f.get("name", "").lower() for k in keep):
+            kept.append(f.get("name"))
+            continue
+        gdrive.trash(f["id"])
+        gone += 1
+    log(f"moved {gone} Short(s) to Drive's trash; kept {len(kept)}", "ok")
+    for k in kept:
+        print(f"  kept: {k}")
+
+
 def _natural(name):
     """Sort key: 'part 2' before 'part 10'."""
     return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", name)]
@@ -780,11 +800,14 @@ def main():
     q = sub.add_parser("post")
     q.add_argument("--dry-run", action="store_true")
     sub.add_parser("check")
+    t = sub.add_parser("trash-review")
+    t.add_argument("--keep", action="append", default=[])
     r = sub.add_parser("rename")
     r.add_argument("old")
     r.add_argument("new")
     opts = p.parse_args()
-    {"clip": clip, "post": post, "check": check, "rename": rename_raw}[opts.cmd](opts)
+    {"clip": clip, "post": post, "check": check, "rename": rename_raw,
+     "trash-review": trash_review}[opts.cmd](opts)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,31 @@
+name: Trash Shorts in To review
+
+# Manual only. Moves every Short in Drive "1 To review" to Drive's trash, except the ones
+# from the streamer(s) you name. Trash, not a permanent delete (Drive keeps it 30 days).
+on:
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: "Keep Shorts from this streamer (e.g. IShowSpeed)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  trash:
+    runs-on: ubuntu-latest
+    env:
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      GOOGLE_REFRESH_TOKEN_DRIVE: ${{ secrets.GOOGLE_REFRESH_TOKEN_DRIVE }}
+      GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+      KEEP: ${{ inputs.keep }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - run: python -m cloud.main trash-review --keep "$KEEP"

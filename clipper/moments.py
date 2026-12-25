@@ -404,9 +404,24 @@ def _two_stage(scan, loud_rel, chat, cfg, stream):
     try:
         cands = _find_llm(scan, loud_rel, chat, dict(cfg, _picker="gemini"), stream)
     except RuntimeError as exc:
-        if "every part failed" in str(exc):
+        if "every part failed" not in str(exc):
+            raise
+        if not (cfg.get("_video_file") and claude_ok(cfg)):
             raise NoPicker(f"Gemini couldn't answer ({str(exc)[:120]})") from exc
-        raise
+        cands = None
+    if cfg.get("_video_file") and (cands is None or INCOMPLETE) and claude_ok(cfg):
+        # Your own streams: Gemini busy or out, so Claude reads the transcript instead,
+        # the whole part in one request.
+        log("Gemini couldn't read all of it; Claude reads the transcript instead", "warn")
+        CLAUDE_STREAMS.append(stream)
+        try:
+            more = _find_llm(scan, loud_rel, chat,
+                             dict(cfg, _picker="claude", chunk_minutes=cfg.get("claude_chunk_minutes", 240)),
+                             stream)
+        except (RuntimeError, subprocess.TimeoutExpired) as exc:
+            raise NoPicker(f"neither Gemini nor Claude could read it ({str(exc)[:120]})") from exc
+        INCOMPLETE.clear()
+        cands = (cands or []) + more
     short = _dedupe(cands)[: int(cfg.get("shortlist_size", 10))]
     if not short:
         return [], cands
