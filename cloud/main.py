@@ -539,7 +539,7 @@ def yt_text(meta, name, cfg):
         where = meta.get("stream_url") or ""
         where = "" if where.startswith("Drive:") or not where.startswith("http") else ": " + where
         credit = f"\n\nClip from {meta['streamer']}'s stream{where}"
-    text = (meta.get("caption") or title) + credit + "\n\n" + " ".join(tags + ["#shorts"])
+    text = (meta.get("caption") or title) + credit + "\n\n" + " ".join(dict.fromkeys(tags + ["#shorts"]))
     return title, text, tags
 
 
