@@ -1,29 +1,52 @@
 {
   "claude_use": {
     "day": "2026-12-25",
-    "streams": 2
+    "streams": 8
   },
   "raw": {
+    "1mBMhGccUY8JJR6JT3ZM3XE4ry8LQMo6W": {
+      "clipped": [
+        [
+          1323.8,
+          1364.3
+        ],
+        [
+          7242.6,
+          7286.9
+        ]
+      ],
+      "clips": 2,
+      "empty_passes": 0,
+      "last_error": null,
+      "last_pass": "2026-12-25T14:32:59+00:00",
+      "name": "IShowSpeed - GTA 6 Stream part 1.mp4",
+      "next_from": 0,
+      "passes": 1
+    },
     "1xD0R94_BxJcYPybNQVH6biCmj-rd5KIh": {
       "clipped": [
         [
           8366.4,
           8403.6
+        ],
+        [
+          10153.0,
+          10194.5
         ]
       ],
-      "clips": 1,
+      "clips": 2,
       "empty_passes": 0,
       "last_error": null,
-      "last_pass": "2026-12-25T13:53:43+00:00",
+      "last_pass": "2026-12-25T14:23:36+00:00",
       "name": "IShowSpeed - GTA 6 Stream part 0.mp4",
       "next_from": 0,
-      "passes": 2
+      "passes": 3
     }
   },
   "raw_status": {
     "all_done_at": null,
     "finished": [],
-    "updated": "2026-12-25T14:04:40+00:00",
+    "updated": "2026-12-25T14:32:59+00:00",
     "waiting": [
       "IShowSpeed - GTA 6 Stream part 0.mp4",
       "IShowSpeed - GTA 6 Stream part 1.mp4"
@@ -118,6 +141,12 @@
     {
       "at": "2026-12-25T14:04:40+00:00",
       "clips": 0,
+      "note": "raw only",
+      "streams": 0
+    },
+    {
+      "at": "2026-12-25T14:32:59+00:00",
+      "clips": 3,
       "note": "raw only",
       "streams": 0
     }
