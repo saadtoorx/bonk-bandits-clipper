@@ -787,6 +787,31 @@ def rename_raw(opts):
         print(f"  {int(f.get('size') or 0) / 1e9:.2f} GB  {f.get('name')}")
 
 
+def _b64_frame(path, label):
+    import base64
+    print(f"FRAME-BEGIN {label}")
+    data = base64.b64encode(Path(path).read_bytes()).decode()
+    for i in range(0, len(data), 200):
+        print("B64 " + data[i:i + 200])
+    print(f"FRAME-END {label}")
+
+
+def _inspect(spec, raw, work):
+    """inspect|file|t1,t2 : print small frames (base64 in the log) of a part, to check the layout."""
+    _, fname, times = spec.split("|", 2)
+    local = work / "inspect.mp4"
+    local.parent.mkdir(parents=True, exist_ok=True)
+    gdrive.download(raw[fname.strip()]["id"], local)
+    print("SIZE", probe(local)["width"], probe(local)["height"])
+    for t in times.split(","):
+        for tag, vf in (("full", "scale=960:-2"), ("cam", "crop=760:620:0:300")):
+            out = work / f"i_{tag}_{t}.jpg"
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", t, "-i", str(local), "-frames:v", "1",
+                            "-vf", vf, "-q:v", "5", str(out)])
+            if out.exists():
+                _b64_frame(out, f"{tag}_{t}")
+
+
 def rerender(opts):
     """Make Shorts again from parts in "0 Raw streams" with the current look.
     opts.jobs: "file|start|end|words in the old Short's name; ..." The old Short in
@@ -804,6 +829,9 @@ def rerender(opts):
                 gdrive.trash(x["id"])
                 log(f"moved to Drive's trash: {x['name']}", "ok")
     raw = {x["name"]: x for x in gdrive.list_folder(drive["raw"])}
+    if opts.jobs.startswith("inspect|"):
+        _inspect(opts.jobs, raw, config.HOME / "rerender")
+        return
     frames = Path(os.environ.get("FRAMES_DIR") or (config.HOME / "frames"))
     frames.mkdir(parents=True, exist_ok=True)
     jobs = [j.split("|") for j in opts.jobs.split(";") if j.strip()]
