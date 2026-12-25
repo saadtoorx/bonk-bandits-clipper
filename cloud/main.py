@@ -530,6 +530,27 @@ def viewer_run(cfg, state, drive, target):
 EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200d]")
 
 
+def yt_text(meta, name, cfg):
+    """The YouTube title, description and tags a Short goes up with."""
+    title = clean_title(meta.get("hook_text") or name)[:95]
+    tags = meta.get("hashtags") or ["#gta6"]
+    credit = ""
+    if cfg.get("credit_streamer", True) and meta.get("streamer"):
+        where = meta.get("stream_url") or ""
+        where = "" if where.startswith("Drive:") or not where.startswith("http") else ": " + where
+        credit = f"\n\nClip from {meta['streamer']}'s stream{where}"
+    text = (meta.get("caption") or title) + credit + "\n\n" + " ".join(tags + ["#shorts"])
+    return title, text, tags
+
+
+def preview(opts):
+    """Print the YouTube title and description each Short in "1 To review" would get."""
+    cfg = config.load()
+    for f in gdrive.list_folder(gdrive.folders(cfg)["review"]):
+        title, text, _ = yt_text(gdrive.meta_of(f), f["name"], cfg)
+        print(f"=== {f['name']}\nTITLE: {title}\nDESCRIPTION:\n{text}\n")
+
+
 def clean_title(text):
     return re.sub(r"\s+", " ", EMOJI.sub("", text or "")).strip()
 
@@ -574,12 +595,7 @@ def post(opts):
         note = ""
         meta = gdrive.meta_of(f)
         due = when.strftime("%Y-%m-%dT%H:%M:%S.000Z")
-        title = clean_title(meta.get("hook_text") or f["name"])[:95]
-        tags = meta.get("hashtags") or ["#gta6"]
-        credit = ""
-        if cfg.get("credit_streamer", True) and meta.get("streamer"):
-            credit = f"\n\nClip from {meta['streamer']}'s stream: {meta.get('stream_url', '')}"
-        text = (meta.get("caption") or title) + credit + "\n\n" + " ".join(tags + ["#shorts"])
+        title, text, tags = yt_text(meta, f["name"], cfg)
         if opts.dry_run:
             log(f"[dry run] {mode}: '{title}' at {due}", "info")
             continue
@@ -868,6 +884,7 @@ def main():
     q = sub.add_parser("post")
     q.add_argument("--dry-run", action="store_true")
     sub.add_parser("check")
+    sub.add_parser("preview")
     rr = sub.add_parser("rerender")
     rr.add_argument("--jobs", required=True)
     rr.add_argument("--trash", default="")
@@ -879,7 +896,7 @@ def main():
     r.add_argument("new")
     opts = p.parse_args()
     {"clip": clip, "post": post, "check": check, "rename": rename_raw,
-     "trash-review": trash_review, "rerender": rerender}[opts.cmd](opts)
+     "trash-review": trash_review, "rerender": rerender, "preview": preview}[opts.cmd](opts)
 
 
 if __name__ == "__main__":

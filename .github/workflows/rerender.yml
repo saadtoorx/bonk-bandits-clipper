@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: "file|start s|end s|words in the old Short's name; ... (old Short is replaced)"
+        description: "file|start s|end s|words in the old Short's name; ... (old Short is replaced). Type preview to only print the YouTube titles of Shorts in 1 To review"
         required: true
       trash:
         description: "Optional: words of Shorts in 1 To review to move to Drive's trash; ..."
@@ -44,6 +44,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: Install ffmpeg and fonts
+        if: inputs.jobs != 'preview'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-liberation fonts-noto-color-emoji
@@ -59,9 +60,12 @@ jobs:
           mkdir -p ~/.gta6-clipper/models
           [ -s ~/.gta6-clipper/models/yunet.onnx ] || curl -sL -o ~/.gta6-clipper/models/yunet.onnx \
             "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx" || true
-      - run: FRAMES_DIR="$RUNNER_TEMP/frames" python -m cloud.main rerender --jobs "$IN_JOBS" --trash "$IN_TRASH" --layout "$IN_LAYOUT"
+      - if: inputs.jobs == 'preview'
+        run: python -m cloud.main preview
+      - if: inputs.jobs != 'preview'
+        run: FRAMES_DIR="$RUNNER_TEMP/frames" python -m cloud.main rerender --jobs "$IN_JOBS" --trash "$IN_TRASH" --layout "$IN_LAYOUT"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && inputs.jobs != 'preview'
         with:
           name: frames
           path: ${{ runner.temp }}/frames
