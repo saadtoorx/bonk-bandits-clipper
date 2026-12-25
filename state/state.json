@@ -1,7 +1,33 @@
 {
   "claude_use": {
-    "day": "2026-12-24",
-    "streams": 1
+    "day": "2026-12-25",
+    "streams": 2
+  },
+  "raw": {
+    "1xD0R94_BxJcYPybNQVH6biCmj-rd5KIh": {
+      "clipped": [
+        [
+          8366.4,
+          8403.6
+        ]
+      ],
+      "clips": 1,
+      "empty_passes": 0,
+      "last_error": null,
+      "last_pass": "2026-12-25T12:18:19+00:00",
+      "name": "IShowSpeed - GTA 6 Stream part 0.mp4",
+      "next_from": 0,
+      "passes": 1
+    }
+  },
+  "raw_status": {
+    "all_done_at": null,
+    "finished": [],
+    "updated": "2026-12-25T12:31:29+00:00",
+    "waiting": [
+      "IShowSpeed - GTA 6 Stream part 0.mp4",
+      "IShowSpeed - GTA 6 Stream part 1.mp4"
+    ]
   },
   "runs": [
     {
@@ -82,6 +108,11 @@
     {
       "at": "2026-12-24T13:07:11+00:00",
       "clips": 2,
+      "streams": 1
+    },
+    {
+      "at": "2026-12-25T13:07:30+00:00",
+      "clips": 4,
       "streams": 1
     }
   ],
@@ -196,12 +227,22 @@
     },
     "twitch:2966793748": {
       "last_error": "command failed (1): yt-dlp\nERROR: Initialization fragment found after media fragments, unable to download"
+    },
+    "twitch:2967943938": {
+      "clips": 3,
+      "done_until": 19165,
+      "last_clipped": "2026-12-25T13:07:30+00:00",
+      "last_error": null,
+      "name": "berleezy",
+      "title": "GTA IV - HITTING 70% TODAY - CHAPTER 3"
     }
   },
   "viewer_clips": {
     "AdventurousFamousClintmullinsNomNom-pDj3Wt5ZV_sueImY": "2026-12-24T12:17:35+00:00",
     "AlluringLivelyDragonfruitCclamChamp-o3rBz2DNt_OCT9V_": "2026-12-23T12:21:40+00:00",
     "ArbitraryDiligentInternMoreCowbell-tFRIab2-MnEm9Z1T": "2026-12-22T12:48:29+00:00",
+    "BenevolentHelplessGnatWutFace-yUQycA4LPgpb0sKY": "2026-12-25T12:39:05+00:00",
+    "BreakablePhilanthropicSpindleDxAbomb-cv0EJnODSPwInKzy": "2026-12-25T12:36:41+00:00",
     "BumblingDarkBorkMrDestructoid-3rbZf63PnW-vUisS": "2026-12-21T06:05:30+00:00",
     "CarefulBoredCormorantKappaClaus-T5yoZDg4Z9qrQoFW": "2026-12-22T12:58:26+00:00",
     "ColorfulTalentedChickpeaPanicBasket-iybEzIWowWqgsl-M": "2026-12-21T05:58:44+00:00",
@@ -215,13 +256,16 @@
     "InexpensiveSlipperyFlyDBstyle-ZWZgyuX9A9ezr7Xb": "2026-12-22T13:04:14+00:00",
     "KawaiiSincereGoshawkWutFace-XX5zalhHKiGc9Jf3": "2026-12-22T12:52:06+00:00",
     "LazyDeliciousCoyoteFunRun-laTqtuxr3e7T_c2g": "2026-12-23T12:10:35+00:00",
+    "ObeseBrightLadiesTwitchRaid-uRJ1DUTPvffOKUxu": "2026-12-25T12:36:52+00:00",
     "ObliqueObliqueUdonFeelsBadMan--t2BNB7x2lSFQw6x": "2026-12-21T06:03:01+00:00",
+    "PleasantSuccessfulSowAMPEnergyCherry-Xpnxtbny3VqjJBzS": "2026-12-25T12:36:55+00:00",
     "ProudHomelyPuddingThunBeast-Tlz0y_17QJqsjJSt": "2026-12-21T12:50:17+00:00",
     "SmilingIntelligentChickpeaAMPTropPunch-3h2Gz6EVQ0rOU7NS": "2026-12-23T12:31:25+00:00",
     "TenuousProtectiveTigerSwiftRage-Y9jY9J5OT2Isp0O0": "2026-12-22T12:45:17+00:00",
     "TrappedCulturedDelicataSMOrc-Dhb2N_b1wZOzJQw5": "2026-12-22T12:37:49+00:00",
     "TsundereUnsightlyHerringTheRinger-e5E9RaT_GFyo9fx0": "2026-12-23T12:26:49+00:00",
     "WanderingLivelyIguanaTakeNRG-PGmKLpuzwgPF89Q6": "2026-12-24T12:22:56+00:00",
-    "WiseBlushingBisonPermaSmug-2H6-qNZ-uhhflT8S": "2026-12-21T12:57:16+00:00"
+    "WiseBlushingBisonPermaSmug-2H6-qNZ-uhhflT8S": "2026-12-21T12:57:16+00:00",
+    "WiseCogentCourgetteGOWSkull--3njuIy9fLiVbJuB": "2026-12-25T12:38:51+00:00"
   }
 }
