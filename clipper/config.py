@@ -126,14 +126,15 @@ CLOUD_DEFAULTS = {
                       "scheduled": "3 Scheduled", "studio": "4 Upload in Studio",
                       "raw": "0 Raw streams"},
     "raw_only": False,               # True: clip only "0 Raw streams", skip every Twitch source
-    "raw_streams_per_run": 2,        # parts in "0 Raw streams" gone over per run (one pass each)
+    "raw_streams_per_run": 3,        # parts in "0 Raw streams" gone over per run (one pass each)
     "raw_chunk_minutes": 60,         # your streams: transcript window per Gemini call (fewer calls)
-    "raw_empty_passes": 2,           # a part is used up after this many passes in a row find nothing
-    "screen_frames": 4,              # frames per shortlisted moment that Gemini (or Claude) looks at
+    "raw_empty_passes": 3,           # a part is used up after this many passes in a row find nothing
+    "claude_chunk_minutes": 60,      # Claude backup reads the transcript in parts this long
+    "screen_frames": 6,              # frames per shortlisted moment that Gemini (or Claude) looks at
     "screen_min_score": 70,          # keep a moment only if the on-screen action scores this or more
     "poster": "youtube",
-    "posts_per_day": 4,
-    "post_times_utc": ["14:00", "17:00", "20:00", "23:00"],
+    "posts_per_day": 3,
+    "post_times_utc": ["14:00", "17:00", "20:00"],
     "local_timezone": "Asia/Karachi",
     "max_clip_age_days": 4,
     "credit_streamer": True,

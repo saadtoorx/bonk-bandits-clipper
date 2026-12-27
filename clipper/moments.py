@@ -425,7 +425,7 @@ def _two_stage(scan, loud_rel, chat, cfg, stream):
     short = _dedupe(cands)[: int(cfg.get("shortlist_size", 10))]
     if not short:
         return [], cands
-    log(f"Gemini shortlisted {len(short)} moment(s)", "ok")
+    log(f"shortlisted {len(short)} moment(s)", "ok")
     if cfg.get("_video_file"):
         short = _on_screen(short, cfg, stream)
         if not short:
@@ -460,10 +460,12 @@ dialogue-only missions, menus, maps, loading screens, cutscenes, small or slow f
 Yelling or chat moving fast are NOT reasons on their own. Reject nudity or sexual content \
 and gore close-ups shown for their own sake.
 
-Return ONLY a JSON array, one object per candidate you would actually post, best first:
+Return ONLY a JSON array with one object for EVERY candidate, best first:
 [{{"id": 1, "screen": "what happens on screen in one sentence", "score": 85}}]
-score 1-100 for how much on-screen action there is and how well it would stop a scroller; \
-be harsh: calm or slow moments score under 60. Leave out candidates with no real action."""
+score 1-100 for how much on-screen action there is and how well it would stop a scroller: \
+a clear shootout, kill, police chase, crash or fight that is visible in the frames scores \
+75 or more; calm or slow moments score under 60. Frames are only a few stills, so judge \
+the action they show together with the notes."""
 
 
 def _frames(video, t0, t1, n, workdir, tag, keep=False):
@@ -482,6 +484,11 @@ def _frames(video, t0, t1, n, workdir, tag, keep=False):
             out.append(base64.b64encode(dest.read_bytes()).decode())
             dest.unlink(missing_ok=True)
     return out
+
+
+def _hms(t):
+    t = int(t)
+    return f"{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}"
 
 
 def _on_screen_claude(short, cfg, stream):
@@ -518,6 +525,9 @@ def _on_screen(short, cfg, stream):
         parts.append({"text": f"\nCandidate #{i}, {m['start']:.0f}-{m['end']:.0f} s. Notes: {said[:200]}"})
         for b64 in _frames(video, m["start"], m["end"], cfg.get("screen_frames", 4), work, i):
             parts.append({"inline_data": {"mime_type": "image/jpeg", "data": b64}})
+    for i, m in enumerate(short, 1):
+        log(f"  shortlist #{i} at {_hms(m['start'])} ({m['end'] - m['start']:.0f} s), score {m.get('score')}: "
+            f"{(m.get('hook_text') or m.get('reason') or '')[:90]}", "info")
     log(f"Gemini is watching frames of the {len(short)} shortlisted moment(s)...", "step")
     try:
         got = _parse(_ask_gemini(SCREEN_PROMPT.format(streamer=stream["name"]), cfg, parts))
@@ -529,13 +539,16 @@ def _on_screen(short, cfg, stream):
             got = _on_screen_claude(short, cfg, stream)
         except (RuntimeError, subprocess.TimeoutExpired) as exc2:
             raise NoPicker(f"nobody could watch the frames ({str(exc2)[:120]})") from exc2
-    keep = []
+    keep, bar = [], cfg.get("screen_min_score", 65)
     for g in got:
         try:
             m = dict(short[int(g["id"]) - 1])
         except (KeyError, IndexError, TypeError, ValueError):
             continue
-        if int(g.get("score") or 0) < cfg.get("screen_min_score", 65):
+        sc = int(g.get("score") or 0)
+        log(f"  #{g.get('id')} at {_hms(m['start'])}, screen {sc}{' (kept)' if sc >= bar else ''}: "
+            f"{str(g.get('screen') or '')[:110]}", "info")
+        if sc < bar:
             continue
         m["screen"] = str(g.get("screen") or "")[:200]
         m["score"] = int(g.get("score") or m.get("score") or 0)
@@ -559,10 +572,14 @@ def _final_pick(short, scan, loud_rel, chat, cfg, stream):
     prompt = FINAL_PROMPT.format(streamer=stream["name"], title=stream["title"], n=len(short),
                                  want=cfg["clips_per_stream"], min_d=cfg["min_duration"],
                                  max_d=cfg["max_duration"], cands="\n\n".join(blocks))
+    if cfg.get("_extra_rules"):
+        prompt = prompt.replace("\nCANDIDATES:", "\n" + cfg["_extra_rules"] + " Moments the frame "
+                                "check already passed for on-screen action should usually be kept.\n\nCANDIDATES:")
     raw = _ask(prompt, dict(cfg, _picker="claude"))
     got = _parse(raw)
     if not got and not re.search(r"\[\s*\]", raw or ""):
         raise RuntimeError("Claude's answer wasn't a list of picks")
+    log(f"  final pick kept #{', #'.join(str(g.get('id')) for g in got) or 'none'} of {len(short)}", "info")
     out = []
     for g in got:
         try:
