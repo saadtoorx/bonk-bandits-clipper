@@ -87,7 +87,7 @@ def romanize_words(words, lang):
     return [dict(w, w=roman_hindi(w["w"])) for w in words]
 
 
-SWEARS = re.compile(r"\b(f+u+c+k\w*|motherf\w*|sh+i+t\w*|bitch\w*|n+i+g+g+\w*|a+s+s+h+o+l+e\w*|dick\w*|pussy\w*|cunt\w*)", re.I)
+SWEARS = re.compile(r"\b(f+u+c+k\w*|motherf\w*|sh+i+t\w*|bitch\w*|n+i+g+g+\w*|a+s+s+h+o+l+e\w*|dick(?:s|head)?\b|pussy\w*|cunt\w*)", re.I)
 
 
 def bleep(text):
