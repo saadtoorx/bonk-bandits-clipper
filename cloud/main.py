@@ -839,6 +839,24 @@ def rerender(opts):
             gdrive.move(hits[0]["id"], drive["approved"], drive["review"])
             log(f"moved to \"2 Approved\": {hits[0]['name']}", "ok")
         return
+    if opts.jobs.startswith("frames|"):
+        # frames|words;words : print 2 small frames of those Shorts in "1 To review" (read only)
+        work = config.HOME / "frames_check"
+        work.mkdir(parents=True, exist_ok=True)
+        for n, words in enumerate([w.strip() for w in opts.jobs[7:].split(";") if w.strip()], 1):
+            hit = next((x for x in review if words.lower() in x.get("name", "").lower()), None)
+            if not hit:
+                log(f"'{words}': not in \"1 To review\"", "err")
+                continue
+            local = gdrive.download(hit["id"], work / f"s{n}.mp4")
+            dur = probe(local)["duration"]
+            for k, frac in enumerate((0.3, 0.7)):
+                shot = work / f"s{n}_{k}.jpg"
+                subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{dur * frac:.1f}", "-i", str(local),
+                                "-frames:v", "1", "-vf", "scale=540:-2", "-q:v", "5", str(shot)])
+                if shot.exists():
+                    _b64_frame(shot, f"s{n}_{k}")
+        return
     if opts.jobs.startswith("inspect|"):
         _inspect(opts.jobs, raw, config.HOME / "rerender")
         return

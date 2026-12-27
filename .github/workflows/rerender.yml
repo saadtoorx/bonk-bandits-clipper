@@ -62,12 +62,12 @@ jobs:
             "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx" || true
       - if: inputs.jobs == 'preview'
         run: python -m cloud.main preview
-      - if: startsWith(inputs.jobs, 'approve|')
+      - if: (startsWith(inputs.jobs, 'approve|') || startsWith(inputs.jobs, 'frames|'))
         run: python -m cloud.main rerender --jobs "$IN_JOBS"
-      - if: (inputs.jobs != 'preview' && !startsWith(inputs.jobs, 'approve|'))
+      - if: (inputs.jobs != 'preview' && !(startsWith(inputs.jobs, 'approve|') || startsWith(inputs.jobs, 'frames|')))
         run: FRAMES_DIR="$RUNNER_TEMP/frames" python -m cloud.main rerender --jobs "$IN_JOBS" --trash "$IN_TRASH" --layout "$IN_LAYOUT"
       - uses: actions/upload-artifact@v4
-        if: always() && (inputs.jobs != 'preview' && !startsWith(inputs.jobs, 'approve|'))
+        if: always() && (inputs.jobs != 'preview' && !(startsWith(inputs.jobs, 'approve|') || startsWith(inputs.jobs, 'frames|')))
         with:
           name: frames
           path: ${{ runner.temp }}/frames
