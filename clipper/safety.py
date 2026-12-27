@@ -85,3 +85,16 @@ def romanize_words(words, lang):
     if not lang or not str(lang).lower().startswith("hi"):
         return words
     return [dict(w, w=roman_hindi(w["w"])) for w in words]
+
+
+SWEARS = re.compile(r"\b(f+u+c+k\w*|motherf\w*|sh+i+t\w*|bitch\w*|n+i+g+g+\w*|a+s+s+h+o+l+e\w*|dick\w*|pussy\w*|cunt\w*)", re.I)
+
+
+def bleep(text):
+    """Swear words in captions shown with a star (f*cking): YouTube limits ads on Shorts
+    that show strong swearing on screen."""
+    return SWEARS.sub(lambda m: m.group(0)[0] + "*" + m.group(0)[2:], text or "")
+
+
+def bleep_words(words):
+    return [dict(w, w=bleep(w["w"])) for w in words]

@@ -60,10 +60,10 @@ def prepare(url, args, audio_file, moment, index, workdir, cfg, language):
         log(f"  sound match weak ({conf:.2f}) -> trusting the requested times", "warn")
     words, lang = scan.words_from(cfg["caption_model"], pcm(part, 16000, offset, dur), language)
     from . import safety
-    words = safety.romanize_words(words, lang or language)
+    words = safety.bleep_words(safety.romanize_words(words, lang or language))
     for k in ("hook_text", "caption"):
         if moment.get(k):
-            moment[k] = safety.roman_hindi(moment[k])
+            moment[k] = safety.bleep(safety.roman_hindi(moment[k]))
     return {"index": index, "name": name, "moment": moment, "part": part, "info": info,
             "offset": offset, "dur": dur, "words": words,
             "analysis": layout.analyze(part, offset, offset + dur, info)}
