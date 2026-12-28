@@ -130,6 +130,12 @@ CLOUD_DEFAULTS = {
     "raw_chunk_minutes": 60,         # your streams: transcript window per Gemini call (fewer calls)
     "raw_empty_passes": 3,           # a part is used up after this many passes in a row find nothing
     "claude_chunk_minutes": 60,      # Claude backup reads the transcript in parts this long
+    "story_scan": False,             # your own streams: Gemini looks through the whole part in stills + words
+    "story_model": "gemini-flash-lite-latest",  # free model for the story scan (its own daily allowance)
+    "story_min": 70,                 # peak score (0-100) a story moment needs to be proposed
+    "story_candidates": 8,           # story moments proposed per part
+    "sheet_step": 3,                 # seconds between stills on a contact sheet
+    "sheets_per_request": 6,         # contact sheets (16 stills each) per Gemini request
     "visual_pass": True,             # your own streams: also look over the video itself for moments (free, no AI)
     "visual_candidates": 8,          # moments the visual pass proposes per part
     "transcript_passes_max": 99,     # after this many runs over a part, skip the AI transcript reading

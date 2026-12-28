@@ -15,6 +15,8 @@
   "raw_empty_passes": 3,
   "screen_frames": 10,
   "screen_tail": 4,
+  "story_scan": false,
+  "story_model": "gemini-flash-lite-latest",
   "visual_pass": true,
   "visual_candidates": 6,
   "transcript_passes_max": 3,

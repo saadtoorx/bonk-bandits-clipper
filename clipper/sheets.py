@@ -23,6 +23,7 @@ Below them is what was said over the same span, with times in seconds.
 Find only PEAK moments: something unexpected or extraordinary happens and you can see the payoff.
 Examples of peaks: a plan goes badly wrong in a way nobody expected; a twist (he steals the wrong thing, kills the
 one person he needed, lands a plane somewhere absurd); a rare or absurd event; a fail that makes him react.
+Never propose nudity or sexual content of any kind (for example an adult film set or a strip club).
 NOT peaks: ordinary driving, shooting or chases with nothing surprising, menus, loading screens, cutscenes,
 talking to chat, scripted mission scenes, yelling with no reason you can see.
 

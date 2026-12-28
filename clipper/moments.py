@@ -419,6 +419,22 @@ def _two_stage(scan, loud_rel, chat, cfg, stream):
     if cfg.get("_video_file") and cfg.get("visual_pass", True):
         from . import visual
         vis = visual.propose(cfg["_video_file"], cfg, exclude=cfg.get("_exclude") or [])
+    if cfg.get("_video_file") and cfg.get("story_scan"):
+        # Gemini reads contact sheets of stills plus the words over the whole part (free model)
+        from . import sheets
+        from .util import probe
+        try:
+            dur = float(probe(cfg["_video_file"]).get("duration") or 0)
+            log("Gemini is looking through the whole part in stills for story moments...", "step")
+            story, st = sheets.scan(cfg["_video_file"], 0, dur, (scan or {}).get("words") or [],
+                                    dict(cfg, gemini_model=cfg.get("story_model") or cfg.get("gemini_model")),
+                                    exclude=cfg.get("_exclude") or [])
+            story = story[: int(cfg.get("story_candidates", 8))]
+            log(f"story scan proposed {len(story)} moment(s); {st['requests']} requests, "
+                f"{st['failed']} failed, {st['total_tokens']} tokens", "ok")
+            vis = story + vis
+        except Exception as exc:  # never let the scan stop the run
+            log(f"story scan skipped ({str(exc)[:120]})", "warn")
     if cfg.get("_skip_transcript"):
         # this part's transcript has been read enough times already: only the visual pass
         log("transcript already read on earlier runs; using the visual pass only", "info")
