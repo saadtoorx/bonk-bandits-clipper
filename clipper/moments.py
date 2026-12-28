@@ -78,11 +78,12 @@ Loud game sounds are not reactions. Never keep a moment with nudity, sexual cont
 strip clubs or sexual jokes. Write hook_text and caption in English, or in Roman Hindi \
 (Latin letters) for a Hindi stream.
 
-Pick at most {want} that would really stop someone scrolling. Each needs BOTH real action \
-(shooting, fighting, a chase, crashes) AND a peak inside it: something extraordinary that \
-pays off in the clip (a plan going wrong, a ridiculous fail, a crazy idea, a twist, an \
-absurd result) and makes sense with zero context. Routine or scripted mission action with \
-no peak is junk, however loud, and so is a funny moment with no action. Fewer is fine; return [] if none is strong: an empty day is better \
+Pick at most {want} that would really stop someone scrolling. Each needs a peak: \
+something extraordinary that pays off in the clip (a plan going wrong, a ridiculous fail, a \
+crazy idea, a twist, an absurd result) and makes sense with zero context. Then prefer peaks \
+with real action in or around them (shooting, fighting, a chase, crashes), and set start and \
+end so the clip takes in that action where there is some. Routine or scripted mission \
+action with no peak is junk, however loud. Fewer is fine; return [] if none is strong: an empty day is better \
 than a weak Short. You may move start and end inside each candidate's window: open no more \
 than 2 s before the interesting part starts and end right after the payoff, {min_d}-{max_d} s long.
 
@@ -455,7 +456,7 @@ def _two_stage(scan, loud_rel, chat, cfg, stream):
 
 SCREEN_PROMPT = """You pick moments from a GTA 6 (Grand Theft Auto VI) stream by {streamer} \
 for YouTube Shorts. For each candidate below you get frames from its time range, in order, \
-and what was said. A Short needs BOTH of these in the same clip, and you score them apart:
+and what was said. Score two things apart. The peak is what counts first; action ranks peaks against each other:
 
 action: real action on screen: shooting, firing, fighting, a police chase, crashes, explosions.
 peak: one extraordinary moment inside that action that makes people watch to the end and \
@@ -540,16 +541,19 @@ def _on_screen(short, cfg, stream):
             continue
         act = int(g.get("action") or 0)
         pk = int(g.get("peak_score") or 0)
-        ok = act >= cfg.get("screen_min_action", 60) and pk >= bar
-        sc = min(act, pk)
+        ok = pk >= bar and act >= cfg.get("screen_min_action", 0)   # the peak is the hard rule
+        sc = pk
         log(f"  #{g.get('id')} at {_hms(m['start'])}, action {act}, peak {pk}{' (kept)' if ok else ''}: "
             f"{str(g.get('screen') or '')[:90]} | peak: {str(g.get('peak') or 'none')[:60]}", "info")
         if not ok:
             continue
         m["peak"] = str(g.get("peak") or "")[:120]
+        m["action"] = act
+        m["low_action"] = act < cfg.get("low_action_below", 50)
         m["screen"] = str(g.get("screen") or "")[:200]
         m["score"] = sc
         keep.append(m)
+    keep.sort(key=lambda m: (-m.get("action", 0), -m.get("score", 0)))   # action ranks the peaks
     log(f"on screen: kept {len(keep)} of {len(short)}", "ok")
     return keep
 
@@ -565,6 +569,7 @@ def _final_pick(short, scan, loud_rel, chat, cfg, stream):
         blocks.append(f"#{i} window {lo:.1f}-{hi:.1f} s, Gemini's guess {m['start']:.1f}-{m['end']:.1f}, "
                       f"kind {m.get('kind')}, Gemini score {m.get('score')}"
                       + (f"\nOn screen (Gemini watched frames): {m['screen']}" if m.get("screen") else "")
+                      + (f"\nPeak: {m['peak']} | action score {m.get('action')}" if m.get("peak") else "")
                       + f"\n{body}")
     prompt = FINAL_PROMPT.format(streamer=stream["name"], title=stream["title"], n=len(short),
                                  want=cfg["clips_per_stream"], min_d=cfg["min_duration"],

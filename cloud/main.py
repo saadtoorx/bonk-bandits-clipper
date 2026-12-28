@@ -272,7 +272,8 @@ def clip(opts):
                     "kind": c.get("kind"), "duration": c.get("duration"),
                     "streamer": info["name"], "stream_title": info["title"], "stream_url": url,
                     "stream_at": hhmmss(c["stream_start"]), "picker": c.get("picker"),
-                    "peak": c.get("peak") or "",
+                    "peak": c.get("peak") or "", "action": c.get("action"),
+                    "low_action": bool(c.get("low_action")),
                     "made": now().isoformat(timespec="seconds")}
             if drive:
                 tag = "[Gemini only] " if c.get("picker") == "gemini-only" else ""
@@ -302,19 +303,22 @@ VIDEO_EXT = (".mp4", ".mkv", ".mov", ".webm", ".ts", ".flv", ".m4v", ".avi")
 
 
 ON_SCREEN_RULES = (
-    "This is a stream file the channel owner chose. Every pick needs BOTH real action "
-    "(shooting, firing, fighting, a police chase, crashes, explosions) AND a peak moment "
-    "inside it: something extraordinary with a payoff in the clip, like a plan going badly "
-    "wrong, a ridiculous fail, a crazy idea the streamer tries himself, a near miss, a twist "
-    "or an absurd result. The owner's words on junk picks: 'just simple action scenes with "
-    "nothing extraordinary'. Mark down hard: scripted mission scenes where the game's "
-    "characters do the talking (NPC dialogue, orders, cutscenes), routine mission shootouts, "
-    "bank jobs and getaways where nothing goes wrong, and anything that needs the mission's "
-    "story to make sense. KEPT: Speed dies in a mission from a single shot to the foot; Speed "
-    "ties a stolen safe to his truck and drags it through traffic with cops behind him. JUNK: "
-    "a mission drive-by shootout, a mission bank robbery with hostages, a mission motorbike "
-    "getaway, a mission cartel ambush, riding bikes through a mall to rob it. [LOUD] or "
-    "[CHAT] marks and yelling are never a reason on their own. No gore close-ups.")
+    "This is a stream file the channel owner chose. His order: FIRST find the peak moments, "
+    "THEN look for action. A peak moment is something extraordinary with a payoff in the "
+    "clip: a plan going badly wrong, a ridiculous fail, a crazy idea the streamer tries "
+    "himself, a near miss, a twist or an absurd result. Search the transcript for those "
+    "first. Then, for each peak, look for action in or right around it (shooting, firing, "
+    "fighting, a police chase, crashes, explosions) and set start and end so the clip "
+    "includes that action where there is some. A peak with action beats a peak without it; "
+    "plain action with no peak is never a pick ('just simple action scenes with nothing "
+    "extraordinary', in his words). Mark down hard: scripted mission scenes where the game's "
+    "characters do the talking (NPC dialogue, orders, cutscenes) and routine mission "
+    "shootouts, bank jobs and getaways where nothing goes wrong. KEPT: Speed dies in a "
+    "mission from a single shot to the foot; Speed ties a stolen safe to his truck and drags "
+    "it through traffic with cops behind him. JUNK: a mission drive-by shootout, a mission "
+    "bank robbery with hostages, a mission motorbike getaway, a mission cartel ambush, riding "
+    "bikes through a mall to rob it. [LOUD] or [CHAT] marks and yelling are never a reason "
+    "on their own. No gore close-ups.")
 
 
 def raw_run(cfg, state, drive, target):
@@ -390,7 +394,8 @@ def raw_run(cfg, state, drive, target):
                     "streamer": info["name"], "stream_title": info["title"],
                     "stream_url": "Drive: 0 Raw streams/" + f["name"],
                     "stream_at": hhmmss(c["stream_start"]), "picker": c.get("picker"),
-                    "peak": c.get("peak") or "",
+                    "peak": c.get("peak") or "", "action": c.get("action"),
+                    "low_action": bool(c.get("low_action")),
                     "made": now().isoformat(timespec="seconds")}
             name = f"{c.get('score') or 0} {info['name'][:20]} - {clean_title(c['hook_text'])[:60]}.mp4"
             tmp = outdir / name
@@ -563,7 +568,7 @@ def preview(opts):
         title, text, _ = yt_text(meta, f["name"], cfg)
         print(f"=== {f['name']}\nMADE: {meta.get('made', '')}  LENGTH: {meta.get('duration', '')} s  "
               f"FROM: {meta.get('stream_url', '')} at {meta.get('stream_at', '')}\n"
-              f"PEAK: {meta.get('peak') or '-'}\nTITLE: {title}\nDESCRIPTION:\n{text}\n")
+              f"PEAK: {meta.get('peak') or '-'}{'  (low on action)' if meta.get('low_action') else ''}\nTITLE: {title}\nDESCRIPTION:\n{text}\n")
 
 
 def clean_title(text):
