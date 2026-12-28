@@ -854,6 +854,40 @@ def _recall(spec, raw, cfg):
             print(f"  {lab}: {'rank ' + str(ranks[0]) if ranks else 'NOT in top 25'}")
 
 
+def _storytest(spec, raw, cfg):
+    """file|start|end|label; ... : run the story scan over each stretch, with no hint of what is
+    in it, and print what Gemini proposes, how many requests and tokens it took. Read only."""
+    from clipper import sheets
+    from clipper.util import pcm as _pcm
+    work = config.HOME / "storytest"
+    work.mkdir(parents=True, exist_ok=True)
+    have = None
+    total = {"requests": 0, "failed": 0, "prompt_tokens": 0, "total_tokens": 0, "seconds": 0.0, "video": 0}
+    for fname, a, b, label in [j.split("|") for j in spec.split(";") if j.strip()]:
+        fname, a, b = fname.strip(), float(a), float(b)
+        local = work / "part.mp4"
+        if have != fname:
+            local.unlink(missing_ok=True)
+            gdrive.download(raw[fname]["id"], local)
+            have = fname
+        t = time.time()
+        words, _ = scan.words_from("base", _pcm(local, 16000, a, b - a), "en", offset=a)
+        log(f"{label}: words in {minutes(time.time() - t)}", "info")
+        found, st = sheets.scan(local, a, b, words, cfg)
+        for k in st:
+            total[k] += st[k]
+        total["video"] += b - a
+        print(f"STORY {label} ({hhmmss(a)}-{hhmmss(b)}): {len(found)} proposed; "
+              f"{st['requests']} requests ({st['failed']} failed), {st['prompt_tokens']} prompt tokens, "
+              f"{st['total_tokens']} total, {st['seconds']:.0f} s waiting")
+        for m in found:
+            print(f"  {hhmmss(m['start'])}-{hhmmss(m['end'])} peak {m['score']}: {m['reason']}")
+    if total["video"]:
+        k = 10800 / total["video"]
+        print(f"STORY per 3 h part (estimate): {total['requests'] * k:.0f} requests, "
+              f"{total['total_tokens'] * k:.0f} tokens, {total['seconds'] * k / 60:.0f} min waiting")
+
+
 def _calibrate(spec, raw, cfg):
     """file|start|end|label; ... : put known moments through the stills check, old way and
     new way, and print a table of action and peak scores. Read only."""
@@ -962,6 +996,9 @@ def rerender(opts):
         return
     if opts.jobs.startswith("recall|"):
         _recall(opts.jobs[len("recall|"):], raw, cfg)
+        return
+    if opts.jobs.startswith("story|"):
+        _storytest(opts.jobs[len("story|"):], raw, cfg)
         return
     if opts.jobs.startswith("calibrate|"):
         _calibrate(opts.jobs[len("calibrate|"):], raw, cfg)

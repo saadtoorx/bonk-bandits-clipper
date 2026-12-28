@@ -164,6 +164,7 @@ def _ask_gemini(prompt, cfg, parts=None):
                     GEMINI_OUT.append(1)   # free limit used up: stop asking for this run
             raise RuntimeError(f"Gemini failed: {exc}") from exc
     _GEMINI_429.clear()
+    GEMINI_USAGE.append(data.get("usageMetadata") or {})
     parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
     return "".join(p.get("text", "") for p in parts)
 
@@ -171,6 +172,8 @@ def _ask_gemini(prompt, cfg, parts=None):
 # Set after Gemini answers 429 (too many requests) several times in a row: its free
 # limit is used up, so the rest of the run stops asking it.
 GEMINI_OUT = []
+# usageMetadata of each Gemini answer (token counts), for the story scan's costing
+GEMINI_USAGE = []
 # Set when any part of the current stream couldn't be read by the AI, so the caller
 # knows a pass that found nothing wasn't a full look.
 INCOMPLETE = []
