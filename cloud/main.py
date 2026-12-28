@@ -844,10 +844,14 @@ def rerender(opts):
     drive = gdrive.folders(cfg)
     review = gdrive.list_folder(drive["review"])
     for words in [w.strip() for w in (opts.trash or "").split(";") if w.strip()]:
+        exact = words.lower().endswith(".mp4")   # a full file name: that file only
         for x in review:
-            if words.lower() in x.get("name", "").lower():
+            name = x.get("name", "").lower()
+            if (name == words.lower()) if exact else (words.lower() in name):
                 gdrive.trash(x["id"])
                 log(f"moved to Drive's trash: {x['name']}", "ok")
+    if opts.jobs.strip() == "none":
+        return
     raw = {x["name"]: x for x in gdrive.list_folder(drive["raw"])}
     if opts.jobs.startswith("approve|"):
         # approve|words;words : move those Shorts from "1 To review" to "2 Approved"
