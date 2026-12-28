@@ -863,7 +863,11 @@ def _storytest(spec, raw, cfg):
     work.mkdir(parents=True, exist_ok=True)
     have = None
     total = {"requests": 0, "failed": 0, "prompt_tokens": 0, "total_tokens": 0, "seconds": 0.0, "video": 0}
-    for fname, a, b, label in [j.split("|") for j in spec.split(";") if j.strip()]:
+    items = [j for j in spec.split(";") if j.strip()]
+    if items and items[0].strip().startswith("model="):
+        cfg = dict(cfg, gemini_model=items.pop(0).strip()[len("model="):])
+        log(f"story scan with {cfg['gemini_model']}", "info")
+    for fname, a, b, label in [j.split("|") for j in items]:
         fname, a, b = fname.strip(), float(a), float(b)
         local = work / "part.mp4"
         if have != fname:
