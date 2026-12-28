@@ -34,6 +34,8 @@ jobs:
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       GOOGLE_REFRESH_TOKEN_DRIVE: ${{ secrets.GOOGLE_REFRESH_TOKEN_DRIVE }}
       GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       IN_JOBS: ${{ inputs.jobs }}
       IN_TRASH: ${{ inputs.trash }}
       IN_LAYOUT: ${{ inputs.layout }}
@@ -49,6 +51,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-liberation fonts-noto-color-emoji
       - run: pip install -q -r requirements.txt
+      - name: Install Claude Code (calibrate only)
+        if: startsWith(inputs.jobs, 'calibrate|')
+        run: npm install -g @anthropic-ai/claude-code
       - uses: actions/cache@v4
         with:
           path: |
@@ -62,14 +67,14 @@ jobs:
             "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx" || true
       - if: inputs.jobs == 'preview'
         run: python -m cloud.main preview
-      - if: (startsWith(inputs.jobs, 'approve|') || startsWith(inputs.jobs, 'frames|'))
+      - if: (startsWith(inputs.jobs, 'approve|') || startsWith(inputs.jobs, 'frames|') || startsWith(inputs.jobs, 'calibrate|'))
         run: python -m cloud.main rerender --jobs "$IN_JOBS"
       - if: inputs.jobs == 'none'
         run: python -m cloud.main rerender --jobs none --trash "$IN_TRASH"
-      - if: (inputs.jobs != 'preview' && inputs.jobs != 'none' && !(startsWith(inputs.jobs, 'approve|') || startsWith(inputs.jobs, 'frames|')))
+      - if: (inputs.jobs != 'preview' && inputs.jobs != 'none' && !(startsWith(inputs.jobs, 'approve|') || startsWith(inputs.jobs, 'frames|') || startsWith(inputs.jobs, 'calibrate|')))
         run: FRAMES_DIR="$RUNNER_TEMP/frames" python -m cloud.main rerender --jobs "$IN_JOBS" --trash "$IN_TRASH" --layout "$IN_LAYOUT"
       - uses: actions/upload-artifact@v4
-        if: always() && (inputs.jobs != 'preview' && inputs.jobs != 'none' && !(startsWith(inputs.jobs, 'approve|') || startsWith(inputs.jobs, 'frames|')))
+        if: always() && (inputs.jobs != 'preview' && inputs.jobs != 'none' && !(startsWith(inputs.jobs, 'approve|') || startsWith(inputs.jobs, 'frames|') || startsWith(inputs.jobs, 'calibrate|')))
         with:
           name: frames
           path: ${{ runner.temp }}/frames
