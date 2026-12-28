@@ -207,6 +207,9 @@ def check_claude(cfg):
         log(f"Claude check: {str(exc)[:160]}", "warn")
 
 
+CLAUDE_CALLS = []      # Claude requests made this run (claude_max_calls_per_run caps them)
+
+
 def _ask(prompt, cfg):
     if cfg.get("_picker") == "gemini":
         return _ask_gemini(prompt, cfg)
@@ -214,6 +217,10 @@ def _ask(prompt, cfg):
         raise RuntimeError(_REFUSED_HINT)
     if _CLAUDE_LIMITED:
         raise RuntimeError("Claude's usage limit is reached; not asking it again this run")
+    cap = int(cfg.get("claude_max_calls_per_run", 0) or 0)
+    if cap and len(CLAUDE_CALLS) >= cap:
+        raise RuntimeError(f"Claude's cap of {cap} requests this run is used up")
+    CLAUDE_CALLS.append(1)
     cmd = ["claude", "-p"]
     if cfg.get("claude_model"):
         cmd += ["--model", cfg["claude_model"]]
@@ -405,15 +412,25 @@ def _two_stage(scan, loud_rel, chat, cfg, stream):
                 m["picker"] = "claude"
             return chosen, cands
         raise NoPicker("no GEMINI_API_KEY yet (Gemini makes the shortlist)")
-    try:
-        cands = _find_llm(scan, loud_rel, chat, dict(cfg, _picker="gemini"), stream)
-    except RuntimeError as exc:
-        if "every part failed" not in str(exc):
-            raise
-        if not (cfg.get("_video_file") and claude_ok(cfg)):
-            raise NoPicker(f"Gemini couldn't answer ({str(exc)[:120]})") from exc
-        cands = None
-    if cfg.get("_video_file") and (cands is None or INCOMPLETE) and claude_ok(cfg):
+    vis = []
+    if cfg.get("_video_file") and cfg.get("visual_pass", True):
+        from . import visual
+        vis = visual.propose(cfg["_video_file"], cfg, exclude=cfg.get("_exclude") or [])
+    if cfg.get("_skip_transcript"):
+        # this part's transcript has been read enough times already: only the visual pass
+        log("transcript already read on earlier runs; using the visual pass only", "info")
+        cands = []
+    else:
+        try:
+            cands = _find_llm(scan, loud_rel, chat, dict(cfg, _picker="gemini"), stream)
+        except RuntimeError as exc:
+            if "every part failed" not in str(exc):
+                raise
+            if not (cfg.get("_video_file") and claude_ok(cfg)):
+                raise NoPicker(f"Gemini couldn't answer ({str(exc)[:120]})") from exc
+            cands = None
+    if cfg.get("_video_file") and not cfg.get("_skip_transcript") and (cands is None or INCOMPLETE) \
+            and claude_ok(cfg):
         # Your own streams: Gemini busy or out, so Claude reads the transcript instead,
         # the whole part in one request.
         log("Gemini couldn't read all of it; Claude reads the transcript instead", "warn")
@@ -426,7 +443,8 @@ def _two_stage(scan, loud_rel, chat, cfg, stream):
             raise NoPicker(f"neither Gemini nor Claude could read it ({str(exc)[:120]})") from exc
         INCOMPLETE.clear()
         cands = (cands or []) + more
-    short = _dedupe(cands)[: int(cfg.get("shortlist_size", 10))]
+    short = _dedupe(vis + _dedupe(cands or [])[: int(cfg.get("shortlist_size", 10))])
+    short = short[: int(cfg.get("shortlist_size", 10)) + len(vis)]
     if not short:
         return [], cands
     log(f"shortlisted {len(short)} moment(s)", "ok")

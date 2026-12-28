@@ -130,6 +130,10 @@ CLOUD_DEFAULTS = {
     "raw_chunk_minutes": 60,         # your streams: transcript window per Gemini call (fewer calls)
     "raw_empty_passes": 3,           # a part is used up after this many passes in a row find nothing
     "claude_chunk_minutes": 60,      # Claude backup reads the transcript in parts this long
+    "visual_pass": True,             # your own streams: also look over the video itself for moments (free, no AI)
+    "visual_candidates": 8,          # moments the visual pass proposes per part
+    "transcript_passes_max": 99,     # after this many runs over a part, skip the AI transcript reading
+    "claude_max_calls_per_run": 0,   # 0 = no cap on Claude requests per run
     "screen_tail": 4,                # stills run this many seconds past a moment's end, to catch the payoff
     "screen_frames": 10,              # frames per shortlisted moment that Gemini (or Claude) looks at
     "screen_min_action": 0,          # frame check: minimum action score (0 = action only ranks the peaks)
