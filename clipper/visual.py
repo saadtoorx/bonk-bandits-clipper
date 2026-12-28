@@ -21,7 +21,10 @@ W, H, FPS = 192, 108, 2
 
 def _frames(video, area, start=None, duration=None):
     x0, y0, x1, y1 = area
-    cmd = ["ffmpeg", "-v", "error", "-nostdin"]
+    # skip decoding the frames nothing else depends on, and the deblocking filter: several
+    # times faster, and plenty for 2 small frames a second
+    cmd = ["ffmpeg", "-v", "error", "-nostdin", "-skip_frame", "noref", "-skip_loop_filter", "all",
+           "-threads", "0"]
     if start is not None:
         cmd += ["-ss", f"{start:.2f}"]
     cmd += ["-i", str(video)]

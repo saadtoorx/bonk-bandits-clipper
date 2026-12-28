@@ -214,6 +214,8 @@ def clip(opts):
     total_clips = 0
     if not opts.urls and drive:
         total_clips += raw_run(cfg, state, drive, target)
+        log(f"Claude requests this run: {len(moments.CLAUDE_CALLS)}"
+            + (f" (cap {cfg['claude_max_calls_per_run']})" if cfg.get("claude_max_calls_per_run") else ""), "info")
     if not opts.urls and cfg.get("raw_only"):
         log("raw_only is on: only your streams in \"0 Raw streams\" are clipped, no Twitch", "info")
         state.setdefault("runs", []).append({"at": now().isoformat(timespec="seconds"),
@@ -362,7 +364,8 @@ def raw_run(cfg, state, drive, target):
         log(f"your stream {f['name']} ({size_gb:.1f} GB), pass {mem.get('passes', 0) + 1}, "
             f"{len(clipped)} moment(s) already clipped: downloading from Drive...", "step")
         pcfg = dict(cfg, _video_file=str(local), _exclude=clipped, _extra_rules=ON_SCREEN_RULES,
-                    chunk_minutes=cfg.get("raw_chunk_minutes", 60))
+                    chunk_minutes=cfg.get("raw_chunk_minutes", 60),
+                    _skip_transcript=mem.get("passes", 0) >= int(cfg.get("transcript_passes_max", 99)))
         before = len(moments.CLAUDE_STREAMS)
         moments.INCOMPLETE.clear()
         try:
@@ -832,6 +835,14 @@ def _recall(spec, raw, cfg):
         t0 = time.time()
         sig = visual.signals(local, cfg)
         log(f"{fname}: {len(sig)} s of video looked over in {minutes(time.time() - t0)}", "ok")
+        import base64, io, numpy as np
+        bio = io.BytesIO()
+        np.save(bio, sig.astype(np.float16))
+        data = base64.b64encode(__import__("zlib").compress(bio.getvalue(), 9)).decode()
+        print(f"SIG-BEGIN {fname}")
+        for i in range(0, len(data), 200):
+            print("B64 " + data[i:i + 200])
+        print("SIG-END")
         props = visual.propose(local, dict(cfg, visual_candidates=25), sig=sig)
         print(f"RECALL {fname}")
         for i, p in enumerate(props, 1):

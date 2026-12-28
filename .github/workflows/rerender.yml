@@ -19,7 +19,7 @@ on:
         default: "stream"
 
 concurrency:
-  group: bonk-bandits
+  group: ${{ startsWith(inputs.jobs, 'recall|') && format('recall-{0}', github.run_id) || 'bonk-bandits' }}
   cancel-in-progress: false
 
 permissions:
