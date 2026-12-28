@@ -431,6 +431,9 @@ def _two_stage(scan, loud_rel, chat, cfg, stream):
         return [], cands
     log(f"shortlisted {len(short)} moment(s)", "ok")
     if cfg.get("_video_file"):
+        for m in short:      # what was said in and just after each moment, for the stills check
+            m["said"] = " ".join(w["w"] for w in scan.get("words") or []
+                                 if m["start"] - 2 <= w["s"] <= m["end"] + cfg.get("screen_tail", 0) + 2)
         short = _on_screen(short, cfg, stream)
         if not short:
             return [], cands
@@ -456,7 +459,10 @@ def _two_stage(scan, loud_rel, chat, cfg, stream):
 
 SCREEN_PROMPT = """You pick moments from a GTA 6 (Grand Theft Auto VI) stream by {streamer} \
 for YouTube Shorts. For each candidate below you get frames from its time range, in order, \
-and what was said. Score two things apart. The peak is what counts first; action ranks peaks against each other:
+and what was said in and just after it. The frames run a few seconds past the end so you \
+can see the payoff. A peak counts when the frames OR the words show it clearly (for \
+example Speed saying that he died, or that the safe came loose); yelling alone is not a \
+peak. Score two things apart. The peak is what counts first; action ranks peaks against each other:
 
 action: real action on screen: shooting, firing, fighting, a police chase, crashes, explosions.
 peak: one extraordinary moment inside that action that makes people watch to the end and \
@@ -504,6 +510,20 @@ def _hms(t):
     return f"{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}"
 
 
+def _cand_text(i, m, cfg):
+    notes = ((m.get("reason") or "") + " | " + (m.get("hook_text") or "")).strip(" |")
+    out = f"\nCandidate #{i}, {m['start']:.0f}-{m['end']:.0f} s."
+    if notes and not cfg.get("_no_notes"):
+        out += f" Notes: {notes[:200]}"
+    if m.get("said") and cfg.get("screen_with_words", True):
+        out += f"\nWhat was said in and just after it: {m['said'][:700]}"
+    return out
+
+
+def _frame_span(m, cfg):
+    return m["start"], m["end"] + cfg.get("screen_tail", 0)
+
+
 def _on_screen_claude(short, cfg, stream):
     """Same judgement by Claude, which opens the frame pictures itself (one call)."""
     import shutil as _sh
@@ -511,17 +531,20 @@ def _on_screen_claude(short, cfg, stream):
     video = cfg["_video_file"]
     folder = Path(video).parent / "frames"
     folder.mkdir(exist_ok=True)
-    lines = []
-    for i, m in enumerate(short, 1):
-        files = _frames(video, m["start"], m["end"], cfg.get("screen_frames", 4), folder, i, keep=True)
-        said = (m.get("reason") or "") + " | " + (m.get("hook_text") or "")
-        lines.append(f"Candidate #{i}, {m['start']:.0f}-{m['end']:.0f} s. Notes: {said[:200]}\n"
-                     + "\n".join(f"  frame: {f}" for f in files))
-    prompt = (SCREEN_PROMPT.format(streamer=stream["name"]) + "\n\nOpen each frame file with the "
-              "Read tool before you judge.\n\n" + "\n\n".join(lines))
     CLAUDE_STREAMS.append(stream)
+    got, group = [], int(cfg.get("screen_claude_group", 4))
     try:
-        return _parse(_ask(prompt, dict(cfg, _picker="claude", _image_dir=str(folder))))
+        for g0 in range(0, len(short), group):       # a few candidates per call: many frames each
+            lines = []
+            for i, m in enumerate(short[g0:g0 + group], g0 + 1):
+                a, b = _frame_span(m, cfg)
+                files = _frames(video, a, b, cfg.get("screen_frames", 4), folder, i, keep=True)
+                lines.append(_cand_text(i, m, cfg) + "\n" + "\n".join(f"  frame: {f}" for f in files))
+            prompt = (SCREEN_PROMPT.format(streamer=stream["name"]) + "\n\nOpen each frame file with "
+                      "the Read tool before you judge. Use the candidate numbers given.\n\n"
+                      + "\n\n".join(lines))
+            got += _parse(_ask(prompt, dict(cfg, _picker="claude", _image_dir=str(folder))))
+        return got
     finally:
         _sh.rmtree(folder, ignore_errors=True)
 
@@ -534,9 +557,9 @@ def _on_screen(short, cfg, stream):
     work = Path(video).parent
     parts = []
     for i, m in enumerate(short, 1):
-        said = (m.get("reason") or "") + " | " + (m.get("hook_text") or "")
-        parts.append({"text": f"\nCandidate #{i}, {m['start']:.0f}-{m['end']:.0f} s. Notes: {said[:200]}"})
-        for b64 in _frames(video, m["start"], m["end"], cfg.get("screen_frames", 4), work, i):
+        parts.append({"text": _cand_text(i, m, cfg)})
+        a, b = _frame_span(m, cfg)
+        for b64 in _frames(video, a, b, cfg.get("screen_frames", 4), work, i):
             parts.append({"inline_data": {"mime_type": "image/jpeg", "data": b64}})
     for i, m in enumerate(short, 1):
         log(f"  shortlist #{i} at {_hms(m['start'])} ({m['end'] - m['start']:.0f} s), score {m.get('score')}: "
@@ -552,12 +575,15 @@ def _on_screen(short, cfg, stream):
             got = _on_screen_claude(short, cfg, stream)
         except (RuntimeError, subprocess.TimeoutExpired) as exc2:
             raise NoPicker(f"nobody could watch the frames ({str(exc2)[:120]})") from exc2
-    keep, bar = [], cfg.get("screen_min_score", 65)
+    keep, bar, done = [], cfg.get("screen_min_score", 65), set()
     for g in got:
         try:
             m = dict(short[int(g["id"]) - 1])
         except (KeyError, IndexError, TypeError, ValueError):
             continue
+        if int(g["id"]) in done:
+            continue
+        done.add(int(g["id"]))
         act = int(g.get("action") or 0)
         pk = int(g.get("peak_score") or 0)
         ok = pk >= bar and act >= cfg.get("screen_min_action", 0)   # the peak is the hard rule

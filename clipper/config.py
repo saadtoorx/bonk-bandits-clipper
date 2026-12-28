@@ -130,7 +130,8 @@ CLOUD_DEFAULTS = {
     "raw_chunk_minutes": 60,         # your streams: transcript window per Gemini call (fewer calls)
     "raw_empty_passes": 3,           # a part is used up after this many passes in a row find nothing
     "claude_chunk_minutes": 60,      # Claude backup reads the transcript in parts this long
-    "screen_frames": 6,              # frames per shortlisted moment that Gemini (or Claude) looks at
+    "screen_tail": 4,                # stills run this many seconds past a moment's end, to catch the payoff
+    "screen_frames": 10,              # frames per shortlisted moment that Gemini (or Claude) looks at
     "screen_min_action": 0,          # frame check: minimum action score (0 = action only ranks the peaks)
     "low_action_below": 50,          # a kept peak under this action score is marked "low on action"
     "count_empty_passes": True,      # False: a run that makes nothing doesn't bring a part closer to the trash

@@ -816,6 +816,47 @@ def _b64_frame(path, label):
     print(f"FRAME-END {label}")
 
 
+def _calibrate(spec, raw, cfg):
+    """file|start|end|label; ... : put known moments through the stills check, old way and
+    new way, and print a table of action and peak scores. Read only."""
+    from clipper.util import pcm as _pcm
+    work = config.HOME / "calibrate"
+    work.mkdir(parents=True, exist_ok=True)
+    items = [j.split("|") for j in spec.split(";") if j.strip()]
+    by_file = {}
+    for fname, a, b, label in items:
+        by_file.setdefault(fname.strip(), []).append((float(a), float(b), label.strip()))
+    table = []
+    for fname, moms in sorted(by_file.items()):
+        local = work / re.sub(r"[^\w .()\-]", "_", fname)
+        for other in work.glob("*.mp4"):
+            other.unlink()
+        log(f"downloading {fname}...", "step")
+        gdrive.download(raw[fname]["id"], local)
+        short = []
+        for a, b, label in moms:
+            words, _ = scan.words_from("base", _pcm(local, 16000, a - 2, b - a + 8), "en", offset=a - 2)
+            short.append({"start": a, "end": b, "label": label,
+                          "said": " ".join(w["w"] for w in words)})
+        stream = {"name": "IShowSpeed", "title": fname}
+        variants = {"old (6 stills, no words)": dict(cfg, _video_file=str(local), screen_frames=6,
+                                                     screen_tail=0, screen_with_words=False, _no_notes=True),
+                    "new (10 stills +4 s, words)": dict(cfg, _video_file=str(local), _no_notes=True)}
+        for vname, vcfg in variants.items():
+            moments.GEMINI_OUT = False
+            try:
+                kept = moments._on_screen([dict(m) for m in short], vcfg, stream)
+            except Exception as exc:
+                log(f"{vname}: {str(exc)[:200]}", "err")
+                continue
+            keptset = {round(m["start"]) for m in kept}
+            for m in short:
+                table.append((vname, m["label"], round(m["start"]) in keptset))
+    print("CALIBRATION (kept = passed the peak bar)")
+    for row in table:
+        print("  ", row)
+
+
 def _inspect(spec, raw, work):
     """inspect|file|t1,t2 : print small frames (base64 in the log) of a part, to check the layout."""
     _, fname, times = spec.split("|", 2)
@@ -880,6 +921,9 @@ def rerender(opts):
                                 "-frames:v", "1", "-vf", "scale=540:-2", "-q:v", "5", str(shot)])
                 if shot.exists():
                     _b64_frame(shot, f"s{n}_{k}")
+        return
+    if opts.jobs.startswith("calibrate|"):
+        _calibrate(opts.jobs[len("calibrate|"):], raw, cfg)
         return
     if opts.jobs.startswith("inspect|"):
         _inspect(opts.jobs, raw, config.HOME / "rerender")
