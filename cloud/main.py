@@ -816,6 +816,33 @@ def _b64_frame(path, label):
     print(f"FRAME-END {label}")
 
 
+def _recall(spec, raw, cfg):
+    """file|start|end|label; ... : run the visual pass over each file WITHOUT telling it about
+    these known good scenes, and print where they rank among its proposals. Read only."""
+    from clipper import visual
+    work = config.HOME / "recall"
+    work.mkdir(parents=True, exist_ok=True)
+    by_file = {}
+    for fname, a, b, label in [j.split("|") for j in spec.split(";") if j.strip()]:
+        by_file.setdefault(fname.strip(), []).append((float(a), float(b), label.strip()))
+    for fname, known in sorted(by_file.items()):
+        local = work / "part.mp4"
+        local.unlink(missing_ok=True)
+        gdrive.download(raw[fname]["id"], local)
+        t0 = time.time()
+        sig = visual.signals(local, cfg)
+        log(f"{fname}: {len(sig)} s of video looked over in {minutes(time.time() - t0)}", "ok")
+        props = visual.propose(local, dict(cfg, visual_candidates=25), sig=sig)
+        print(f"RECALL {fname}")
+        for i, p in enumerate(props, 1):
+            hit = [lab for a, b, lab in known if p["start"] - 10 <= b and a <= p["end"] + 10]
+            print(f"  #{i:2d} {hhmmss(p['start'])}-{hhmmss(p['end'])}  {p['reason']}"
+                  + (f"   <== {', '.join(hit)}" if hit else ""))
+        for a, b, lab in known:
+            ranks = [i for i, p in enumerate(props, 1) if p["start"] - 10 <= b and a <= p["end"] + 10]
+            print(f"  {lab}: {'rank ' + str(ranks[0]) if ranks else 'NOT in top 25'}")
+
+
 def _calibrate(spec, raw, cfg):
     """file|start|end|label; ... : put known moments through the stills check, old way and
     new way, and print a table of action and peak scores. Read only."""
@@ -921,6 +948,9 @@ def rerender(opts):
                                 "-frames:v", "1", "-vf", "scale=540:-2", "-q:v", "5", str(shot)])
                 if shot.exists():
                     _b64_frame(shot, f"s{n}_{k}")
+        return
+    if opts.jobs.startswith("recall|"):
+        _recall(opts.jobs[len("recall|"):], raw, cfg)
         return
     if opts.jobs.startswith("calibrate|"):
         _calibrate(opts.jobs[len("calibrate|"):], raw, cfg)
