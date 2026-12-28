@@ -480,6 +480,25 @@ Both scores 1-100 and harsh: peak_score 70 or more only when the frames and word
 real extraordinary moment; routine or scripted action gets peak_score under 50."""
 
 
+def _frames(video, t0, t1, n, workdir, tag, keep=False):
+    import base64
+    out = []
+    for k in range(n):
+        t = t0 + (t1 - t0) * (k + 0.5) / n
+        dest = workdir / f"frame_{tag}_{k}.jpg"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-ss", f"{t:.2f}", "-i", str(video),
+                        "-frames:v", "1", "-vf", "scale=512:-2", "-q:v", "6", str(dest)],
+                       capture_output=True, timeout=120)
+        if dest.exists():
+            if keep:
+                out.append(str(dest))
+                continue
+            out.append(base64.b64encode(dest.read_bytes()).decode())
+            dest.unlink(missing_ok=True)
+    return out
+
+
+
 def _hms(t):
     t = int(t)
     return f"{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}"
