@@ -116,7 +116,7 @@ def finish(p, outdir, workdir, cfg, known):
     return {
         "file": dest.name, "kind": m.get("kind"), "hook_text": m.get("hook_text"),
         "caption": m.get("caption"), "hashtags": m.get("hashtags", []),
-        "score": m.get("score"), "reason": m.get("reason"), "layout": look,
+        "score": m.get("score"), "reason": m.get("reason"), "layout": look, "peak": m.get("peak"),
         "stream_start": round(m["start"], 1), "stream_end": round(m["end"], 1), "duration": round(dur, 1),
     }
 

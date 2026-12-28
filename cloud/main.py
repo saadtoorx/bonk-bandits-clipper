@@ -272,6 +272,7 @@ def clip(opts):
                     "kind": c.get("kind"), "duration": c.get("duration"),
                     "streamer": info["name"], "stream_title": info["title"], "stream_url": url,
                     "stream_at": hhmmss(c["stream_start"]), "picker": c.get("picker"),
+                    "peak": c.get("peak") or "",
                     "made": now().isoformat(timespec="seconds")}
             if drive:
                 tag = "[Gemini only] " if c.get("picker") == "gemini-only" else ""
@@ -301,13 +302,19 @@ VIDEO_EXT = (".mp4", ".mkv", ".mov", ".webm", ".ts", ".flv", ".m4v", ".avi")
 
 
 ON_SCREEN_RULES = (
-    "This is a stream file the channel owner chose. Pick only moments with real ACTION "
-    "HAPPENING IN THE GAME that grabs a scroller in the first second: a kill or a shootout, "
-    "a big police chase, a wild crash or explosion, a heist going loud, a crazy stunt, a huge "
-    "fail or win. Prefer moments where people get shot, run over or blown up over calm ones. "
-    "Leave out talking, walking, calm driving, shopping, menus, missions that are only "
-    "dialogue, and small or slow fails. [LOUD] or [CHAT] marks and yelling are never a "
-    "reason on their own. No gore close-ups for their own sake (YouTube age-restricts them).")
+    "This is a stream file the channel owner chose. Every pick needs BOTH real action "
+    "(shooting, firing, fighting, a police chase, crashes, explosions) AND a peak moment "
+    "inside it: something extraordinary with a payoff in the clip, like a plan going badly "
+    "wrong, a ridiculous fail, a crazy idea the streamer tries himself, a near miss, a twist "
+    "or an absurd result. The owner's words on junk picks: 'just simple action scenes with "
+    "nothing extraordinary'. Mark down hard: scripted mission scenes where the game's "
+    "characters do the talking (NPC dialogue, orders, cutscenes), routine mission shootouts, "
+    "bank jobs and getaways where nothing goes wrong, and anything that needs the mission's "
+    "story to make sense. KEPT: Speed dies in a mission from a single shot to the foot; Speed "
+    "ties a stolen safe to his truck and drags it through traffic with cops behind him. JUNK: "
+    "a mission drive-by shootout, a mission bank robbery with hostages, a mission motorbike "
+    "getaway, a mission cartel ambush, riding bikes through a mall to rob it. [LOUD] or "
+    "[CHAT] marks and yelling are never a reason on their own. No gore close-ups.")
 
 
 def raw_run(cfg, state, drive, target):
@@ -383,6 +390,7 @@ def raw_run(cfg, state, drive, target):
                     "streamer": info["name"], "stream_title": info["title"],
                     "stream_url": "Drive: 0 Raw streams/" + f["name"],
                     "stream_at": hhmmss(c["stream_start"]), "picker": c.get("picker"),
+                    "peak": c.get("peak") or "",
                     "made": now().isoformat(timespec="seconds")}
             name = f"{c.get('score') or 0} {info['name'][:20]} - {clean_title(c['hook_text'])[:60]}.mp4"
             tmp = outdir / name
@@ -398,6 +406,10 @@ def raw_run(cfg, state, drive, target):
         judged = not moments.INCOMPLETE
         if made:
             empty = 0
+        elif judged and not cfg.get("count_empty_passes", True):
+            empty = mem.get("empty_passes", 0)
+            log(f"  {f['name']}: nothing good enough this run; count_empty_passes is off, "
+                "so it doesn't count toward used up", "info")
         elif judged:
             empty = mem.get("empty_passes", 0) + 1
         else:   # some of it wasn't read (AI busy or out): this pass doesn't count
@@ -547,8 +559,11 @@ def preview(opts):
     """Print the YouTube title and description each Short in "1 To review" would get."""
     cfg = config.load()
     for f in gdrive.list_folder(gdrive.folders(cfg)["review"]):
-        title, text, _ = yt_text(gdrive.meta_of(f), f["name"], cfg)
-        print(f"=== {f['name']}\nTITLE: {title}\nDESCRIPTION:\n{text}\n")
+        meta = gdrive.meta_of(f)
+        title, text, _ = yt_text(meta, f["name"], cfg)
+        print(f"=== {f['name']}\nMADE: {meta.get('made', '')}  LENGTH: {meta.get('duration', '')} s  "
+              f"FROM: {meta.get('stream_url', '')} at {meta.get('stream_at', '')}\n"
+              f"PEAK: {meta.get('peak') or '-'}\nTITLE: {title}\nDESCRIPTION:\n{text}\n")
 
 
 def clean_title(text):

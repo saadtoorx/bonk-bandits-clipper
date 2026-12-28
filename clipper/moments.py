@@ -78,17 +78,20 @@ Loud game sounds are not reactions. Never keep a moment with nudity, sexual cont
 strip clubs or sexual jokes. Write hook_text and caption in English, or in Roman Hindi \
 (Latin letters) for a Hindi stream.
 
-Pick at most {want} that would really stop someone scrolling: a genuine peak (first \
-reaction to GTA 6, a crazy discovery, losing it, a funny fail, a strong take) that makes \
-sense with zero context and pays off before it ends. Fewer is fine; return [] if none is \
-strong. You may move start and end inside each candidate's window to open on the hook \
-(~1 s before it) and end right after the payoff, {min_d}-{max_d} s long.
+Pick at most {want} that would really stop someone scrolling. Each needs BOTH real action \
+(shooting, fighting, a chase, crashes) AND a peak inside it: something extraordinary that \
+pays off in the clip (a plan going wrong, a ridiculous fail, a crazy idea, a twist, an \
+absurd result) and makes sense with zero context. Routine or scripted mission action with \
+no peak is junk, however loud, and so is a funny moment with no action. Fewer is fine; return [] if none is strong: an empty day is better \
+than a weak Short. You may move start and end inside each candidate's window: open no more \
+than 2 s before the interesting part starts and end right after the payoff, {min_d}-{max_d} s long.
 
 Return ONLY a JSON array, no prose:
 [{{"id": 3, "start": 1312.5, "end": 1349.0, "kind": "reaction",
   "hook_text": "TIM sees the GTA 6 MAP for the FIRST TIME 😭",
   "caption": "a post caption that drives comments, under 150 chars",
   "hashtags": ["#gta6", "#gtavi"], "score": 88,
+  "peak": "the extraordinary moment, in under 15 words",
   "reason": "one sentence on why this will hold attention"}}]
 score is 1-100 predicted retention; be harsh, 85+ only for clips you'd bet on. hook_text: \
 4-12 words, casual, name the streamer, CAPITALISE the 2-3 drama words, tease the payoff.
@@ -452,38 +455,28 @@ def _two_stage(scan, loud_rel, chat, cfg, stream):
 
 SCREEN_PROMPT = """You pick moments from a GTA 6 (Grand Theft Auto VI) stream by {streamer} \
 for YouTube Shorts. For each candidate below you get frames from its time range, in order, \
-and what was said. Judge what HAPPENS ON SCREEN. Keep only real ACTION that would stop a \
-scroller in the first second: kills, shootouts, people getting shot, run over or blown up, \
-big police chases, wild crashes, explosions, a heist going loud, crazy stunts, huge fails \
-or wins. Reject anything calm: talking to the camera, walking, normal driving, shopping, \
-dialogue-only missions, menus, maps, loading screens, cutscenes, small or slow fails. \
-Yelling or chat moving fast are NOT reasons on their own. Reject nudity or sexual content \
-and gore close-ups shown for their own sake.
+and what was said. A Short needs BOTH of these in the same clip, and you score them apart:
+
+action: real action on screen: shooting, firing, fighting, a police chase, crashes, explosions.
+peak: one extraordinary moment inside that action that makes people watch to the end and \
+comment: a plan going badly wrong, a ridiculous fail, a crazy idea the streamer tries \
+himself, a near miss, a twist, an absurd or hilarious result, with its payoff in the clip.
+
+Plain action is NOT a peak: shootouts, robberies, chases and fights happen in every GTA \
+mission. Scripted mission scenes where the game's characters talk or give orders, cutscenes \
+and routine mission beats where nothing goes wrong score low on peak, however loud. Reject \
+nudity, sexual content and gore close-ups.
+
+Kept by the owner: Speed dies from one shot to the foot; Speed drags a stolen safe behind his \
+truck through traffic with cops chasing. Called junk ("just simple action scenes with nothing \
+extraordinary"): a mission drive-by shootout, a mission bank robbery with hostages, a mission \
+motorbike getaway, a mission cartel ambush.
 
 Return ONLY a JSON array with one object for EVERY candidate, best first:
-[{{"id": 1, "screen": "what happens on screen in one sentence", "score": 85}}]
-score 1-100 for how much on-screen action there is and how well it would stop a scroller: \
-a clear shootout, kill, police chase, crash or fight that is visible in the frames scores \
-75 or more; calm or slow moments score under 60. Frames are only a few stills, so judge \
-the action they show together with the notes."""
-
-
-def _frames(video, t0, t1, n, workdir, tag, keep=False):
-    import base64
-    out = []
-    for k in range(n):
-        t = t0 + (t1 - t0) * (k + 0.5) / n
-        dest = workdir / f"frame_{tag}_{k}.jpg"
-        subprocess.run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-ss", f"{t:.2f}", "-i", str(video),
-                        "-frames:v", "1", "-vf", "scale=512:-2", "-q:v", "6", str(dest)],
-                       capture_output=True, timeout=120)
-        if dest.exists():
-            if keep:
-                out.append(str(dest))
-                continue
-            out.append(base64.b64encode(dest.read_bytes()).decode())
-            dest.unlink(missing_ok=True)
-    return out
+[{{"id": 1, "screen": "what happens on screen, in one sentence",
+  "peak": "the extraordinary moment in a few words, or none", "action": 80, "peak_score": 75}}]
+Both scores 1-100 and harsh: peak_score 70 or more only when the frames and words show a \
+real extraordinary moment; routine or scripted action gets peak_score under 50."""
 
 
 def _hms(t):
@@ -545,13 +538,17 @@ def _on_screen(short, cfg, stream):
             m = dict(short[int(g["id"]) - 1])
         except (KeyError, IndexError, TypeError, ValueError):
             continue
-        sc = int(g.get("score") or 0)
-        log(f"  #{g.get('id')} at {_hms(m['start'])}, screen {sc}{' (kept)' if sc >= bar else ''}: "
-            f"{str(g.get('screen') or '')[:110]}", "info")
-        if sc < bar:
+        act = int(g.get("action") or 0)
+        pk = int(g.get("peak_score") or 0)
+        ok = act >= cfg.get("screen_min_action", 60) and pk >= bar
+        sc = min(act, pk)
+        log(f"  #{g.get('id')} at {_hms(m['start'])}, action {act}, peak {pk}{' (kept)' if ok else ''}: "
+            f"{str(g.get('screen') or '')[:90]} | peak: {str(g.get('peak') or 'none')[:60]}", "info")
+        if not ok:
             continue
+        m["peak"] = str(g.get("peak") or "")[:120]
         m["screen"] = str(g.get("screen") or "")[:200]
-        m["score"] = int(g.get("score") or m.get("score") or 0)
+        m["score"] = sc
         keep.append(m)
     log(f"on screen: kept {len(keep)} of {len(short)}", "ok")
     return keep
@@ -580,6 +577,8 @@ def _final_pick(short, scan, loud_rel, chat, cfg, stream):
     if not got and not re.search(r"\[\s*\]", raw or ""):
         raise RuntimeError("Claude's answer wasn't a list of picks")
     log(f"  final pick kept #{', #'.join(str(g.get('id')) for g in got) or 'none'} of {len(short)}", "info")
+    for g in got:
+        log(f"  #{g.get('id')} peak: {str(g.get('peak') or '')[:100]}", "info")
     out = []
     for g in got:
         try:
@@ -589,7 +588,7 @@ def _final_pick(short, scan, loud_rel, chat, cfg, stream):
         except (KeyError, TypeError, ValueError):
             continue
         m = dict(base, start=start, end=end)
-        for k in ("kind", "hook_text", "caption", "hashtags", "score", "reason"):
+        for k in ("kind", "hook_text", "caption", "hashtags", "score", "reason", "peak"):
             if g.get(k) not in (None, ""):
                 m[k] = g[k]
         s = _snap(m, words, cfg)

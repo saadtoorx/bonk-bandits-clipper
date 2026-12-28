@@ -16,6 +16,8 @@
   "screen_frames": 6,
   "claude_chunk_minutes": 60,
   "screen_min_score": 70,
+  "screen_min_action": 60,
+  "count_empty_passes": false,
   "viewer_clips_per_run": 6,
   "viewer_clips_min_views": 800,
   "viewer_clips_min_score": 70,
