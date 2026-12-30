@@ -1,7 +1,7 @@
 {
   "claude_use": {
-    "day": "2026-12-28",
-    "streams": 13
+    "day": "2026-12-30",
+    "streams": 2
   },
   "raw": {
     "1mBMhGccUY8JJR6JT3ZM3XE4ry8LQMo6W": {
@@ -70,7 +70,7 @@
   "raw_status": {
     "all_done_at": null,
     "finished": [],
-    "updated": "2026-12-29T14:38:50+00:00",
+    "updated": "2026-12-30T13:30:19+00:00",
     "waiting": [
       "IShowSpeed - GTA 6 Stream part 0.mp4",
       "IShowSpeed - GTA 6 Stream part 1.mp4"
@@ -212,6 +212,12 @@
     },
     {
       "at": "2026-12-29T14:38:50+00:00",
+      "clips": 0,
+      "note": "raw only",
+      "streams": 0
+    },
+    {
+      "at": "2026-12-30T13:30:19+00:00",
       "clips": 0,
       "note": "raw only",
       "streams": 0
